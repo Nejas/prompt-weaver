@@ -14,6 +14,8 @@ import org.example.project.profile.presentation.generated.resources.*
 import org.example.project.ui.components.actions.*
 import org.example.project.ui.components.containers.CompliSurface
 import org.example.project.ui.theme.CompliTheme
+import org.example.project.ui.components.feedback.CompliContentState
+import org.example.project.ui.components.feedback.CompliContentStateType
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -42,30 +44,48 @@ fun ProfileScreenContent(state: ProfileState, onIntent: (ProfileIntent) -> Unit)
             Text(stringResource(Res.string.profile_title), style = CompliTheme.typography.titleLarge)
         }
 
-        CompliSurface(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), CompliTheme.colors.surfaceContainer) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                CompliSurface(Modifier.size(56.dp), RoundedCornerShape(28.dp), CompliTheme.colors.surfaceContainerHigh) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(state.avatarInitial, style = CompliTheme.typography.titleLarge)
+        when {
+            state.isLoading -> CompliContentState(
+                state = CompliContentStateType.Loading,
+                modifier = Modifier.fillMaxWidth(),
+                title = { Text("Загружаем профиль…") },
+            )
+            state.error != null -> CompliContentState(
+                state = CompliContentStateType.Error,
+                modifier = Modifier.fillMaxWidth(),
+                title = { Text("Профиль недоступен") },
+                description = { Text(state.error) },
+                action = {
+                    CompliTextButton("Повторить", { onIntent(ProfileIntent.Retry) }, enabled = !state.isLoggingOut)
+                },
+            )
+            state.profile != null -> {
+                CompliSurface(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), CompliTheme.colors.surfaceContainer) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CompliSurface(Modifier.size(56.dp), RoundedCornerShape(28.dp), CompliTheme.colors.surfaceContainerHigh) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(state.avatarInitial, style = CompliTheme.typography.titleLarge)
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(state.displayName, style = CompliTheme.typography.titleLarge)
+                            if (state.email.isNotBlank()) {
+                                Text(state.email, style = CompliTheme.typography.labelMedium, color = CompliTheme.colors.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(state.displayName, style = CompliTheme.typography.titleLarge)
-                    if (state.email.isNotBlank()) {
-                        Text(state.email, style = CompliTheme.typography.labelMedium, color = CompliTheme.colors.onSurfaceVariant)
-                    }
-                }
-            }
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(Res.string.profile_main_data), style = CompliTheme.typography.titleSmall, color = CompliTheme.colors.onSurfaceVariant)
-            CompliSurface(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), CompliTheme.colors.surfaceContainer) {
-                Column {
-                    ProfileRow(stringResource(Res.string.profile_first_name), state.firstName.ifBlank { "—" })
-                    ProfileRow(stringResource(Res.string.profile_last_name_label), state.lastName.ifBlank { "—" })
-                    ProfileRow(stringResource(Res.string.profile_email_label), state.email.ifBlank { "—" }, false)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(Res.string.profile_main_data), style = CompliTheme.typography.titleSmall, color = CompliTheme.colors.onSurfaceVariant)
+                    CompliSurface(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp), CompliTheme.colors.surfaceContainer) {
+                        Column {
+                            ProfileRow(stringResource(Res.string.profile_first_name), state.firstName.ifBlank { "Не указано" })
+                            ProfileRow(stringResource(Res.string.profile_last_name_label), state.lastName.ifBlank { "Не указано" })
+                            ProfileRow(stringResource(Res.string.profile_email_label), state.email.ifBlank { "Не указано" }, false)
+                        }
+                    }
                 }
             }
         }

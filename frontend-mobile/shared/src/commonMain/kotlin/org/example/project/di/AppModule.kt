@@ -15,6 +15,9 @@ import org.example.project.chat.domain.GenerationRepository
 import org.example.project.chat.domain.GenerationException
 import org.example.project.chat.data.HttpGenerationRepository
 import org.example.project.auth.domain.AuthException
+import org.example.project.profile.domain.ProfileRepository
+import org.example.project.profile.domain.ProfileException
+import org.example.project.profile.data.HttpProfileRepository
 import org.example.project.network.GatewayConfig
 import org.example.project.network.createHttpClient
 import org.koin.core.Koin
@@ -38,7 +41,21 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
             catch (_: AuthException.Unauthorized) { throw GenerationException(GenerationException.Reason.UNAUTHORIZED) }
         }
     }
-    factory { (context: ComponentContext) -> AppRoot(context, get(), get(), get(), get<DispatcherProvider>().main, get(), get()) }
+    single<ProfileRepository> {
+        val sessions = get<SessionRepository>()
+        HttpProfileRepository(get(), get<DispatcherProvider>().io) {
+            try { sessions.refresh()?.accessToken }
+            catch (_: AuthException.Unauthorized) { throw ProfileException(ProfileException.Reason.UNAUTHORIZED) }
+            catch (_: AuthException.Unavailable) { throw ProfileException(ProfileException.Reason.UNAVAILABLE) }
+        }
+    }
+    factory { (context: ComponentContext) ->
+        AppRoot(
+            context = context, catalogRepository = get(), authRepository = get(),
+            sessionRepository = get(), dispatcher = get<DispatcherProvider>().main,
+            profileRepository = get(), chatTemplates = get(), generation = get(),
+        )
+    }
 }
 
 fun initializeDependencies(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore): Koin =

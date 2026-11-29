@@ -23,6 +23,7 @@ import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.catalog.presentation.DetailsComponent
 import org.example.project.chat.presentation.ChatComponent
 import org.example.project.profile.presentation.ProfileComponent
+import org.example.project.profile.domain.ProfileRepository
 import org.example.project.settings.presentation.SettingsComponent
 import org.example.project.settings.presentation.SettingsState
 import org.example.project.chat.domain.ChatTemplateRepository
@@ -36,6 +37,7 @@ class AppRoot(
     authRepository: AuthRepository,
     sessionRepository: SessionRepository,
     dispatcher: CoroutineDispatcher,
+    private val profileRepository: ProfileRepository,
     private val chatTemplates: ChatTemplateRepository? = null,
     private val generation: GenerationRepository? = null,
 ) : ComponentContext by context {
@@ -87,7 +89,7 @@ class AppRoot(
             Config.Profile -> Child.Profile(
                 ProfileComponent(
                     context = child,
-                    fetchAccessToken = { sessionRepository.refresh()?.accessToken },
+                    repository = profileRepository,
                     dispatcher = dispatcher,
                     onBack = { navigation.pop() },
                     onChat = { navigation.pop() },

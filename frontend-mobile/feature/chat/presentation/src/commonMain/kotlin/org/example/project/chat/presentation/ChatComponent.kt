@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.example.project.chat.domain.ChatTemplateRepository
 import org.example.project.chat.domain.ChatTemplateDraft
+import org.example.project.chat.domain.ChatTemplateLoadIssue
 import org.example.project.chat.domain.GenerationContext
 import org.example.project.chat.domain.GenerationRequest
 import org.example.project.chat.domain.GenerationRepository
@@ -184,16 +185,25 @@ class ChatComponent(
         mutableState.value = state.value.copy(templatesLoading = true, templatesError = null)
         templatesJob = scope.launch {
             try {
-                val categories = repository.categories()
-                val selectedCategory = state.value.selectedCategory?.takeIf { selected -> categories.any { it.name == selected } }
-                mutableState.value = state.value.copy(
-                    templateCategories = categories,
-                    templatesLoading = false,
-                    selectedCategory = selectedCategory,
-                    selectedTemplate = state.value.selectedTemplate?.takeIf { selected ->
-                        categories.any { category -> category.templates.any { it.id == selected.id } }
-                    },
-                )
+                repository.categories().collect { snapshot ->
+                    val categories = snapshot.categories
+                    val selectedCategory = state.value.selectedCategory?.takeIf { selected -> snapshot.isLoading || categories.any { it.name == selected } }
+                    val warning = when {
+                        snapshot.issues.size > 1 -> "Не удалось полностью загрузить шаблоны с устройства и сервера. Доступные данные показаны."
+                        ChatTemplateLoadIssue.SERVER_CATALOG in snapshot.issues -> "Серверный каталог загружен не полностью. Доступные шаблоны показаны."
+                        ChatTemplateLoadIssue.LOCAL_STORAGE in snapshot.issues -> "Локальные данные прочитаны не полностью. Доступные шаблоны показаны."
+                        else -> null
+                    }
+                    mutableState.value = state.value.copy(
+                        templateCategories = categories,
+                        templatesLoading = snapshot.isLoading,
+                        templatesError = warning,
+                        selectedCategory = selectedCategory,
+                        selectedTemplate = state.value.selectedTemplate?.takeIf { selected ->
+                            snapshot.isLoading || categories.any { category -> category.templates.any { it.id == selected.id && it.isLocal == selected.isLocal } }
+                        },
+                    )
+                }
             }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { mutableState.value = state.value.copy(templatesLoading = false, templatesError = "Не удалось загрузить шаблоны. Повторите попытку.") }

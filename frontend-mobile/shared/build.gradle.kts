@@ -63,6 +63,8 @@ kotlin {
             api(project(":feature:auth:presentation"))
             api(project(":feature:chat:presentation"))
             api(project(":feature:profile:presentation"))
+            implementation(project(":feature:profile:domain"))
+            implementation(project(":feature:profile:data"))
             api(project(":feature:settings:presentation"))
             implementation(project(":feature:auth:data"))
             api(project(":feature:auth:domain"))

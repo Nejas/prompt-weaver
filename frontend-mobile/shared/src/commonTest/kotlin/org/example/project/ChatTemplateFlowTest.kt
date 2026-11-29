@@ -18,6 +18,11 @@ import org.example.project.catalog.presentation.DetailsIntent
 import org.example.project.chat.domain.ChatTemplate
 import org.example.project.chat.domain.ChatTemplateCategory
 import org.example.project.chat.domain.ChatTemplateDraft
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import org.example.project.chat.domain.ChatTemplateSnapshot
+import org.example.project.chat.domain.ChatTemplateLoadIssue
 import org.example.project.chat.domain.ChatTemplateRepository
 import org.example.project.chat.presentation.ChatComponent
 import org.example.project.chat.presentation.ChatIntent
@@ -123,6 +128,9 @@ class ChatTemplateFlowTest {
     }
 
     private fun createRoot(generation: GenerationRepository? = null) = AppRoot(
+        profileRepository = org.example.project.profile.domain.ProfileRepository {
+            org.example.project.profile.domain.UserProfile("user", "Иван", "Петров", "user@example.com")
+        },
         context = DefaultComponentContext(LifecycleRegistry()),
         catalogRepository = FlowCatalogRepository(),
         authRepository = object : AuthRepository {
@@ -138,9 +146,9 @@ class ChatTemplateFlowTest {
         dispatcher = Dispatchers.Unconfined,
         generation = generation,
         chatTemplates = object : ChatTemplateRepository {
-            override suspend fun categories() = listOf(ChatTemplateCategory(
+            override fun categories() = flowOf(ChatTemplateSnapshot(listOf(ChatTemplateCategory(
                 "Learning", listOf(ChatTemplate("v1", "Explain", "", "Learning", false)), false,
-            ))
+            ))))
             override suspend fun createCategory(name: String) = Unit
             override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
         },

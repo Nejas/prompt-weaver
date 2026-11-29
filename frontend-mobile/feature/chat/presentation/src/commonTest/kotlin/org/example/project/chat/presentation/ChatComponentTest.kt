@@ -8,6 +8,11 @@ import kotlinx.coroutines.runBlocking
 import org.example.project.chat.domain.ChatTemplate
 import org.example.project.chat.domain.ChatTemplateCategory
 import org.example.project.chat.domain.ChatTemplateDraft
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import org.example.project.chat.domain.ChatTemplateSnapshot
+import org.example.project.chat.domain.ChatTemplateLoadIssue
 import org.example.project.chat.domain.ChatTemplateRepository
 import org.example.project.chat.domain.GenerationContext
 import org.example.project.chat.domain.GenerationResult
@@ -18,6 +23,45 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ChatComponentTest {
+    @Test
+    fun localSnapshotIsUsableDuringLoadingAndPartialWarningCanBeRetried() {
+        val gate = CompletableDeferred<Unit>()
+        val local = ChatTemplateCategory("Local", listOf(ChatTemplate("local", "Tutor", "Instruction", "Local", true)), true)
+        var loads = 0
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            templates = object : ChatTemplateRepository {
+                override fun categories() = flow {
+                    loads++
+                    emit(ChatTemplateSnapshot(listOf(local), isLoading = true))
+                    if (loads == 1) {
+                        gate.await()
+                        emit(ChatTemplateSnapshot(listOf(local), issues = setOf(ChatTemplateLoadIssue.SERVER_CATALOG)))
+                    } else {
+                        emit(ChatTemplateSnapshot(listOf(local, ChatTemplateCategory("Remote", emptyList(), false))))
+                    }
+                }
+                override suspend fun createCategory(name: String) = Unit
+                override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
+            })
+        assertTrue(component.state.value.templatesLoading)
+        assertEquals(listOf(local), component.state.value.templateCategories)
+        component.onIntent(ChatIntent.SelectCategory("Local"))
+        component.onIntent(ChatIntent.SelectTemplate("local"))
+        component.onIntent(ChatIntent.UseSelectedTemplate)
+        assertEquals(GenerationContext(localPrompt = "Instruction"), component.state.value.generationContext)
+        component.onIntent(ChatIntent.ShowTemplateForm)
+        component.onIntent(ChatIntent.ChangeTemplateTitle("Unfinished"))
+        gate.complete(Unit)
+        assertEquals(false, component.state.value.templatesLoading)
+        assertTrue(component.state.value.templatesError != null)
+        assertEquals("local", component.state.value.selectedTemplate?.id)
+        component.onIntent(ChatIntent.RetryTemplates)
+        assertEquals(null, component.state.value.templatesError)
+        assertEquals(listOf("Local", "Remote"), component.state.value.templateCategories.map { it.name })
+        assertEquals("Unfinished", component.state.value.templateTitleDraft)
+        assertEquals("Local", component.state.value.selectedCategory)
+    }
+
     @Test
     fun modelIsUnknownUntilResponseAndEachAnswerKeepsItsModel() {
         var attempt = 0
@@ -47,10 +91,10 @@ class ChatComponentTest {
         val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
             generation = GenerationRepository { requests += it; if (requests.size == 1) error("offline"); GenerationResult("Answer", "test-model") },
             templates = object : ChatTemplateRepository {
-                override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                override fun categories() = flowOf(ChatTemplateSnapshot(listOf(ChatTemplateCategory("Local", listOf(
                     ChatTemplate("valid", "Tutor", "Be concise", "Local", true),
                     ChatTemplate("invalid", "Empty", "", "Local", true),
-                ), true))
+                ), true))))
                 override suspend fun createCategory(name: String) = Unit
                 override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
             })
@@ -99,9 +143,9 @@ class ChatComponentTest {
         for (instruction in listOf("", " ", "x".repeat(12001))) {
             val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
                 templates = object : ChatTemplateRepository {
-                    override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                    override fun categories() = flowOf(ChatTemplateSnapshot(listOf(ChatTemplateCategory("Local", listOf(
                         ChatTemplate("local", "Tutor", instruction, "Local", true),
-                    ), true))
+                    ), true))))
                     override suspend fun createCategory(name: String) = Unit
                     override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
                 })
@@ -192,10 +236,10 @@ class ChatComponentTest {
             DefaultComponentContext(LifecycleRegistry()),
             onUseTemplate = { opened += it },
             templates = object : ChatTemplateRepository {
-                override suspend fun categories() = listOf(ChatTemplateCategory("Ideas", listOf(
+                override fun categories() = flowOf(ChatTemplateSnapshot(listOf(ChatTemplateCategory("Ideas", listOf(
                     ChatTemplate("remote", "Remote", "", "Ideas", false),
                     ChatTemplate("local", "Local", "", "Ideas", true),
-                ), false))
+                ), false))))
                 override suspend fun createCategory(name: String) = Unit
                 override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
             },
@@ -263,9 +307,9 @@ class ChatComponentTest {
             dispatcher = Dispatchers.Unconfined,
             generation = GenerationRepository { requests += it; GenerationResult("Answer", "test-model") },
             templates = object : ChatTemplateRepository {
-                override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                override fun categories() = flowOf(ChatTemplateSnapshot(listOf(ChatTemplateCategory("Local", listOf(
                     ChatTemplate("local", "Tutor", "Explain step by step", "Local", true),
-                ), true))
+                ), true))))
                 override suspend fun createCategory(name: String) = Unit
                 override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
             })
@@ -574,9 +618,9 @@ class ChatComponentTest {
 }
 
 private object FakeTemplateRepository : ChatTemplateRepository {
-    override suspend fun categories() = listOf(
+    override fun categories() = flowOf(ChatTemplateSnapshot(listOf(
         ChatTemplateCategory("Ideas", listOf(ChatTemplate("idea", "Idea", "", "Ideas", false)), false),
-    )
+    )))
 
     override suspend fun createCategory(name: String) = Unit
     override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
@@ -591,7 +635,9 @@ private class RecordingTemplateRepository(
     val createdCategories = mutableListOf<String>()
     val createdTemplates = mutableListOf<ChatTemplateDraft>()
 
-    override suspend fun categories(): List<ChatTemplateCategory> {
+    override fun categories() = flow { emit(ChatTemplateSnapshot(loadCategories())) }
+
+    private suspend fun loadCategories(): List<ChatTemplateCategory> {
         if (failNextLoad) {
             failNextLoad = false
             error("Temporary failure")
@@ -601,7 +647,7 @@ private class RecordingTemplateRepository(
                 ChatTemplateCategory(category, drafts.mapIndexed { index, draft ->
                     ChatTemplate("local-$index", draft.title, draft.description, category, true)
                 }, true)
-            } + if (includeServerTemplates) FakeTemplateRepository.categories() else emptyList()
+            } + if (includeServerTemplates) FakeTemplateRepository.categories().first().categories else emptyList()
     }
 
     override suspend fun createCategory(name: String) {

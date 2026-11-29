@@ -29,6 +29,18 @@ import kotlin.test.assertSame
 
 class SharedCommonTest {
     @Test
+    fun profileScreenLoadsFromInjectedRepository() {
+        val root = createRoot()
+        val chat = assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component
+        chat.onIntent(ChatIntent.OpenProfile)
+        val profile = assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance).component
+        assertEquals("Иван Петров", profile.state.value.displayName)
+        assertEquals("user@example.com", profile.state.value.email)
+        assertEquals(false, profile.state.value.isLoading)
+        assertEquals(null, profile.state.value.error)
+    }
+
+    @Test
     fun legacyCatalogStackIsIgnoredAndSessionIsCheckedAgain() {
         for (hasSession in listOf(true, false)) {
             val legacyKeeper = StateKeeperDispatcher()
@@ -170,6 +182,9 @@ class SharedCommonTest {
         registrationCreatesSession: Boolean = false,
         context: ComponentContext = DefaultComponentContext(LifecycleRegistry()),
     ) = AppRoot(
+        profileRepository = org.example.project.profile.domain.ProfileRepository {
+            org.example.project.profile.domain.UserProfile("user", "Иван", "Петров", "user@example.com")
+        },
         context = context,
         catalogRepository = FakeCatalogRepository(),
         authRepository = FakeAuthRepository {
