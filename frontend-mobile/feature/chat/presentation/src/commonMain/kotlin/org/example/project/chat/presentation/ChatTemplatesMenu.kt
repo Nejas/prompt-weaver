@@ -23,11 +23,16 @@ import androidx.compose.ui.unit.dp
 import org.example.project.ui.components.actions.CompliButton
 import org.example.project.ui.components.actions.CompliButtonDefaults
 import org.example.project.ui.components.actions.CompliIconButton
+import org.example.project.ui.components.actions.CompliTextButton
 import org.example.project.ui.theme.CompliTheme
 
 @Composable
 internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
+        state.historyError?.let {
+            Text(it, Modifier.padding(horizontal = CompliTheme.spacing.large), style = CompliTheme.typography.bodySmall)
+            CompliTextButton("Повторить сохранение истории", { onIntent(ChatIntent.RetryHistory) })
+        }
         if (state.generationContext != null) {
             Row(
                 Modifier.fillMaxWidth().padding(start = CompliTheme.spacing.large, end = CompliTheme.spacing.small),

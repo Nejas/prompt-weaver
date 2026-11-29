@@ -66,6 +66,8 @@ kotlin {
             implementation(project(":feature:profile:domain"))
             implementation(project(":feature:profile:data"))
             api(project(":feature:settings:presentation"))
+            api(project(":feature:settings:domain"))
+            api(project(":feature:settings:data"))
             implementation(project(":feature:auth:data"))
             api(project(":feature:auth:domain"))
             implementation(libs.compose.runtime)

@@ -9,6 +9,8 @@ data class ChatState(
     val model: String? = null,
     val draft: String = "",
     val messages: List<ChatMessage> = emptyList(),
+    val historyLoading: Boolean = false,
+    val historyError: String? = null,
     val generationContext: GenerationContext? = null,
     val appliedTemplateTitle: String? = null,
     val pendingGenerationContext: GenerationContext? = null,

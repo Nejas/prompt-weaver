@@ -19,6 +19,7 @@ import org.example.project.chat.domain.GenerationContext
 import org.example.project.chat.domain.GenerationRequest
 import org.example.project.chat.domain.GenerationRepository
 import org.example.project.chat.domain.GenerationException
+import org.example.project.chat.domain.ChatHistoryRepository
 
 class ChatComponent(
     context: ComponentContext,
@@ -28,13 +29,28 @@ class ChatComponent(
     dispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val onUseTemplate: (String) -> Unit = {},
     private val generation: GenerationRepository? = null,
+    history: ChatHistoryRepository? = null,
+    shouldSaveHistory: () -> Boolean = { false },
 ) : ComponentContext by context {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(ChatState())
     val state = mutableState.asStateFlow()
     private var templatesJob: Job? = null
+    private val historySession = history?.let {
+        ChatHistorySession(scope, it, shouldSaveHistory,
+            onRestore = { previous ->
+                mutableState.value = state.value.copy(
+                    messages = previous + state.value.messages,
+                    model = state.value.model ?: previous.filterIsInstance<ChatMessage.Assistant>().lastOrNull()?.model,
+                )
+            },
+            onStatus = { loading, error ->
+                mutableState.value = state.value.copy(historyLoading = loading, historyError = error)
+            },
+        )
+    }
 
-    init { lifecycle.doOnDestroy { scope.cancel() }; loadTemplates() }
+    init { lifecycle.doOnDestroy { scope.cancel() }; historySession?.start(); loadTemplates() }
 
     fun onIntent(intent: ChatIntent) {
         if ((state.value.templateSaving || state.value.categorySaving) && (
@@ -57,6 +73,7 @@ class ChatComponent(
             ChatIntent.OpenProfile -> onProfile()
             ChatIntent.OpenSettings -> onSettings()
             ChatIntent.RetryTemplates -> loadTemplates()
+            ChatIntent.RetryHistory -> historySession?.start()
             is ChatIntent.SelectCategory -> mutableState.value = state.value.copy(
                 selectedCategory = intent.name,
                 selectedTemplate = null,
@@ -150,6 +167,7 @@ class ChatComponent(
             draft = "",
             messages = state.value.messages + ChatMessage.User(draft),
         )
+        historySession?.record(ChatMessage.User(draft))
         generate(GenerationRequest(context, draft))
     }
 
@@ -164,6 +182,7 @@ class ChatComponent(
                     generating = false, model = answer.model,
                     messages = state.value.messages + ChatMessage.Assistant(answer.text, answer.model),
                 )
+                historySession?.record(ChatMessage.Assistant(answer.text, answer.model))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

@@ -29,7 +29,9 @@ import org.example.project.chat.presentation.ChatComponent
 import org.example.project.profile.presentation.ProfileComponent
 import org.example.project.profile.domain.ProfileRepository
 import org.example.project.settings.presentation.SettingsComponent
-import org.example.project.settings.presentation.SettingsState
+import org.example.project.settings.domain.AppSettings
+import org.example.project.settings.domain.SettingsRepository
+import org.example.project.chat.domain.ChatHistoryRepository
 import org.example.project.chat.domain.ChatTemplateRepository
 import org.example.project.chat.domain.GenerationRepository
 import org.example.project.chat.domain.GenerationContext
@@ -45,14 +47,15 @@ class AppRoot(
     private val sessionRecoveryRepository: SessionRecoveryRepository,
     private val chatTemplates: ChatTemplateRepository? = null,
     private val generation: GenerationRepository? = null,
+    private val settingsRepository: SettingsRepository,
+    private val historyFactory: () -> ChatHistoryRepository? = { null },
 ) : ComponentContext by context {
     private val navigation = StackNavigation<Config>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var recoveryJob: Job? = null
     private val mutableStartupState = kotlinx.coroutines.flow.MutableStateFlow(StartupState())
     val startupState = mutableStartupState.asStateFlow()
-    private val mutableSettings = kotlinx.coroutines.flow.MutableStateFlow(SettingsState())
-    val settings = mutableSettings.asStateFlow()
+    val settings = settingsRepository.state
     val stack = childStack(
         source = navigation,
         serializer = Config.serializer(),
@@ -81,6 +84,8 @@ class AppRoot(
                     dispatcher = dispatcher,
                     onUseTemplate = { navigation.pushNew(Config.TemplateDetails(it)) },
                     generation = generation,
+                    history = historyFactory(),
+                    shouldSaveHistory = { settings.value.loaded && settings.value.settings.saveHistory },
                 ),
             )
             is Config.TemplateDetails -> Child.TemplateDetails(
@@ -93,7 +98,7 @@ class AppRoot(
                     back = { navigation.pop() },
                 ),
             )
-            Config.Settings -> Child.Settings(SettingsComponent(child, mutableSettings, onBack = { navigation.pop() }))
+            Config.Settings -> Child.Settings(SettingsComponent(child, settings, onChange = ::changeSettings, onReload = ::reloadSettings, onBack = { navigation.pop() }))
             Config.Profile -> Child.Profile(
                 ProfileComponent(
                     context = child,
@@ -128,6 +133,9 @@ class AppRoot(
             )
         }
     }
+
+    private fun changeSettings(change: (AppSettings) -> AppSettings) { scope.launch { settingsRepository.update(change) } }
+    private fun reloadSettings() { scope.launch { settingsRepository.load() } }
 
     private fun reportLogoutFailure() {
         stack.value.items.map { it.instance }.filterIsInstance<Child.Profile>()
@@ -167,6 +175,7 @@ class AppRoot(
         mutableStartupState.value = mutableStartupState.value.copy(isLoading = true)
         recoveryJob = scope.launch {
             try {
+                if (!settings.value.loaded) settingsRepository.load()
                 val result = sessionRecoveryRepository.restore()
                 ensureActive()
                 mutableStartupState.value = StartupState()

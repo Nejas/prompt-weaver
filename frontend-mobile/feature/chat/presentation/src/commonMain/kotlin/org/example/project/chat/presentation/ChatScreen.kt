@@ -183,43 +183,67 @@ private fun Composer(
     sendingEnabled: Boolean = true,
 ) {
     val verticalPadding = if (compactHeight) CompliTheme.spacing.extraSmall else CompliTheme.spacing.small
+    val textStyle = if (compactHeight) CompliTheme.typography.bodyMedium else CompliTheme.typography.bodyLarge
     Column(
         modifier.fillMaxWidth().padding(horizontal = CompliTheme.spacing.large, vertical = verticalPadding),
         verticalArrangement = Arrangement.spacedBy(CompliTheme.spacing.small),
     ) {
-        CompliSurface(Modifier.fillMaxWidth(), RoundedCornerShape(CompliTheme.radii.card), CompliTheme.colors.surfaceContainer) {
+        CompliSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(CompliTheme.radii.card),
+            color = CompliTheme.colors.surfaceContainer,
+        ) {
             Row(
-                Modifier.padding(verticalPadding),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CompliTheme.spacing.medium, vertical = CompliTheme.spacing.small),
                 horizontalArrangement = Arrangement.spacedBy(CompliTheme.spacing.small),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { onIntent(ChatIntent.ChangeDraft(it)) },
-                    modifier = Modifier.weight(1f).padding(CompliTheme.spacing.small),
-                    minLines = 1,
-                    maxLines = if (compactHeight) 1 else 4,
-                    textStyle = CompliTheme.typography.bodyMedium.copy(color = CompliTheme.colors.onSurface),
-                    decorationBox = { inner ->
-                        if (draft.isEmpty()) Text(
-                            stringResource(Res.string.chat_placeholder),
-                            style = CompliTheme.typography.bodyMedium,
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = CompliTheme.spacing.extraSmall),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            text = stringResource(Res.string.chat_placeholder),
+                            style = textStyle,
                             color = CompliTheme.colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        inner()
-                    },
-                )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { onIntent(ChatIntent.ChangeDraft(it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 1,
+                        maxLines = if (compactHeight) 1 else 4,
+                        textStyle = textStyle.copy(color = CompliTheme.colors.onSurface),
+                    )
+                }
                 CompliIconButton(
-                    { onIntent(ChatIntent.Send) }, stringResource(Res.string.chat_send),
+                    onClick = { onIntent(ChatIntent.Send) },
+                    contentDescription = stringResource(Res.string.chat_send),
                     enabled = sendingEnabled && draft.isNotBlank(),
-                    colors = CompliButtonDefaults.primaryColors(), shape = RoundedCornerShape(CompliTheme.radii.small), size = 48.dp,
-                ) { Text("↑", color = CompliTheme.colors.onPrimary) }
+                    colors = CompliButtonDefaults.primaryColors(),
+                    shape = RoundedCornerShape(CompliTheme.radii.small),
+                    size = 40.dp,
+                ) {
+                    Text("↑", color = CompliTheme.colors.onPrimary, style = CompliTheme.typography.titleMedium)
+                }
             }
         }
         if (!compactHeight) {
-            Text(stringResource(Res.string.chat_disclaimer), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = CompliTheme.typography.bodySmall, color = CompliTheme.colors.onSurfaceVariant)
+            Text(
+                stringResource(Res.string.chat_disclaimer),
+                Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                style = CompliTheme.typography.bodySmall,
+                color = CompliTheme.colors.onSurfaceVariant,
+            )
         }
     }
 }

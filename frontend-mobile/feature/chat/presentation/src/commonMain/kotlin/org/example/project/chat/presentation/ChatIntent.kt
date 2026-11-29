@@ -8,6 +8,7 @@ sealed interface ChatIntent {
     data object OpenProfile : ChatIntent
     data object OpenSettings : ChatIntent
     data object RetryTemplates : ChatIntent
+    data object RetryHistory : ChatIntent
     data class SelectCategory(val name: String) : ChatIntent
     data class SelectTemplate(val id: String) : ChatIntent
     data class ChangeCategoryDraft(val value: String) : ChatIntent

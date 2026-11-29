@@ -104,7 +104,8 @@ fun ProfileScreenContent(state: ProfileState, onIntent: (ProfileIntent) -> Unit)
             text = "Выйти из аккаунта",
             onClick = { onIntent(ProfileIntent.Logout) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isLoggingOut
+            enabled = !state.isLoggingOut,
+            colors = CompliButtonDefaults.destructiveTextColors(),
         )
     }
 }

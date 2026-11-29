@@ -85,6 +85,15 @@ object CompliButtonDefaults {
         disabledContentColor = CompliTheme.colors.onSurfaceDisabled,
     )
 
+    /** Текстовая кнопка красным цветом для деструктивных действий (выход из аккаунта, удаление). */
+    @Composable
+    fun destructiveTextColors() = CompliButtonColors(
+        containerColor = Color.Transparent,
+        contentColor = CompliTheme.colors.rejected,
+        disabledContainerColor = Color.Transparent,
+        disabledContentColor = CompliTheme.colors.onSurfaceDisabled,
+    )
+
     @Composable
     fun yandexColors(style: CompliYandexButtonStyle) = when (style) {
         CompliYandexButtonStyle.Red -> CompliButtonColors(
@@ -274,6 +283,7 @@ fun CompliTextButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    colors: CompliButtonColors = CompliButtonDefaults.textColors(),
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) = CompliButton(
@@ -282,7 +292,7 @@ fun CompliTextButton(
     modifier = modifier,
     enabled = enabled,
     loading = loading,
-    colors = CompliButtonDefaults.textColors(),
+    colors = colors,
     leadingContent = leadingContent,
     trailingContent = trailingContent,
 )

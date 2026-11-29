@@ -20,6 +20,11 @@ import org.example.project.auth.data.DefaultSessionRecoveryRepository
 import org.example.project.profile.domain.ProfileRepository
 import org.example.project.profile.domain.ProfileException
 import org.example.project.profile.data.HttpProfileRepository
+import org.example.project.settings.data.SettingsStore
+import org.example.project.settings.data.PersistentSettingsRepository
+import org.example.project.settings.domain.SettingsRepository
+import org.example.project.chat.data.ChatHistoryStore
+import org.example.project.chat.data.AccountChatHistoryRepository
 import org.example.project.network.GatewayConfig
 import org.example.project.network.createHttpClient
 import org.koin.core.Koin
@@ -27,7 +32,8 @@ import org.koin.core.context.startKoin
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
-fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore) = module {
+fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore, settingsStore: SettingsStore, historyStore: ChatHistoryStore) = module {
+    single<SettingsRepository> { PersistentSettingsRepository(settingsStore) }
     single<DispatcherProvider> { DefaultDispatcherProvider() }
     single { GatewayConfig(gatewayBaseUrl) }
     single { createHttpClient(get()) }
@@ -53,16 +59,18 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
         }
     }
     factory { (context: ComponentContext) ->
+        val profiles = get<ProfileRepository>()
         AppRoot(
             context = context, catalogRepository = get(), authRepository = get(),
             sessionRepository = get(), dispatcher = get<DispatcherProvider>().main,
-            profileRepository = get(), sessionRecoveryRepository = get(), chatTemplates = get(), generation = get(),
+            profileRepository = profiles, sessionRecoveryRepository = get(), chatTemplates = get(), generation = get(),
+            settingsRepository = get(), historyFactory = { AccountChatHistoryRepository(historyStore) { profiles.getProfile().id } },
         )
     }
 }
 
-fun initializeDependencies(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore): Koin =
-    startKoin { modules(appModule(gatewayBaseUrl, tokenStore, localTemplates)) }.koin
+fun initializeDependencies(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore, settingsStore: SettingsStore, historyStore: ChatHistoryStore): Koin =
+    startKoin { modules(appModule(gatewayBaseUrl, tokenStore, localTemplates, settingsStore, historyStore)) }.koin
 
 fun createAppComponent(koin: Koin, context: ComponentContext): AppRoot =
     koin.get { parametersOf(context) }
