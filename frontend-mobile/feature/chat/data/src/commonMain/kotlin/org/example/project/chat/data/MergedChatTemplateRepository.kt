@@ -1,6 +1,9 @@
 package org.example.project.chat.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +22,7 @@ import kotlin.random.Random
 class MergedChatTemplateRepository(
     private val catalog: CatalogRepository,
     private val local: LocalChatTemplateStore,
+    private val processingDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ChatTemplateRepository {
     private val localMutex = Mutex()
 
@@ -72,7 +76,7 @@ class MergedChatTemplateRepository(
             emit(snapshot(loading = hasMore))
             if (!hasMore) break
         }
-    }
+    }.flowOn(processingDispatcher)
 
     override suspend fun createCategory(name: String) {
         val normalizedName = name.trim()

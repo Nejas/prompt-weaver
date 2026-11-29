@@ -1,6 +1,9 @@
 package org.example.project
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.router.stack.StackNavigation
+import com.arkivanov.decompose.router.stack.childStack
+import com.arkivanov.decompose.router.stack.replaceAll
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,10 +34,23 @@ class AuthFlowComponent(
 ) : ComponentContext by context {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var registrationCheck: Job? = null
-    private val mutableState = MutableStateFlow<AuthFlowState>(createLogin())
+    private enum class Screen { Login, Registration }
+    private val navigation = StackNavigation<Screen>()
+    private val children = childStack(
+        source = navigation, serializer = null, initialConfiguration = Screen.Login,
+    ) { screen, child ->
+        when (screen) {
+            Screen.Login -> createLogin(child)
+            Screen.Registration -> createRegistration(child)
+        }
+    }
+    private val mutableState = MutableStateFlow<AuthFlowState>(children.value.active.instance)
     val state = mutableState.asStateFlow()
 
-    init { lifecycle.doOnDestroy { scope.cancel() } }
+    init {
+        children.subscribe { mutableState.value = it.active.instance }
+        lifecycle.doOnDestroy { scope.cancel() }
+    }
 
     private fun finishRegistration() {
         registrationCheck = scope.launch {
@@ -53,25 +69,21 @@ class AuthFlowComponent(
 
     private fun showLogin() {
         cancelActiveRequest()
-        mutableState.value = createLogin()
+        navigation.replaceAll(Screen.Login)
     }
 
     private fun showRegistration() {
         cancelActiveRequest()
-        mutableState.value = createRegistration()
+        navigation.replaceAll(Screen.Registration)
     }
 
     private fun cancelActiveRequest() {
         registrationCheck?.cancel()
-        when (val current = mutableState.value) {
-            is AuthFlowState.Login -> current.component.cancelRequests()
-            is AuthFlowState.Registration -> current.component.cancelRequests()
-        }
     }
 
-    private fun createLogin(): AuthFlowState.Login = AuthFlowState.Login(
+    private fun createLogin(child: ComponentContext): AuthFlowState.Login = AuthFlowState.Login(
         LoginComponent(
-            context = context,
+            context = child,
             sessions = sessionRepository,
             dispatcher = dispatcher,
             onLoggedIn = onAuthenticated,
@@ -80,9 +92,9 @@ class AuthFlowComponent(
         ),
     )
 
-    private fun createRegistration(): AuthFlowState.Registration = AuthFlowState.Registration(
+    private fun createRegistration(child: ComponentContext): AuthFlowState.Registration = AuthFlowState.Registration(
         RegistrationComponent(
-            componentContext = context,
+            componentContext = child,
             repository = authRepository,
             mainDispatcher = dispatcher,
             onRegistered = ::finishRegistration,

@@ -29,6 +29,43 @@ import kotlin.test.assertSame
 
 class SharedCommonTest {
     @Test
+    fun successfulLocalCleanupAllowsLogoutWhenRemoteRevocationFails() {
+        val sessions = FakeSessionRepository(revoked = false)
+        val root = createRoot(sessions)
+        assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component.onIntent(ChatIntent.OpenProfile)
+        assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance).component.onIntent(ProfileIntent.Logout)
+        assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+        assertEquals(null, sessions.tokens)
+    }
+
+    @Test
+    fun replacedAuthScreenIsDestroyed() {
+        val root = createRoot(FakeSessionRepository(tokens = null))
+        val auth = assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance).component
+        val oldLogin = assertIs<AuthFlowState.Login>(auth.state.value).component
+        oldLogin.onIntent(LoginIntent.Register)
+        assertEquals(com.arkivanov.essenty.lifecycle.Lifecycle.State.DESTROYED, oldLogin.lifecycle.state)
+        val registration = assertIs<AuthFlowState.Registration>(auth.state.value).component
+        registration.onIntent(RegistrationIntent.Login)
+        assertEquals(com.arkivanov.essenty.lifecycle.Lifecycle.State.DESTROYED, registration.lifecycle.state)
+    }
+
+    @Test
+    fun failedLogoutKeepsProfileAndAllowsRetry() {
+        val sessions = FakeSessionRepository(failLogout = true)
+        val root = createRoot(sessions)
+        assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component.onIntent(ChatIntent.OpenProfile)
+        val profile = assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance).component
+        profile.onIntent(ProfileIntent.Logout)
+        assertSame(profile, assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance).component)
+        assertEquals(false, profile.state.value.isLoggingOut)
+        kotlin.test.assertNotNull(profile.state.value.logoutError)
+        sessions.failLogout = false
+        profile.onIntent(ProfileIntent.Logout)
+        assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+    }
+
+    @Test
     fun profileScreenLoadsFromInjectedRepository() {
         val root = createRoot()
         val chat = assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component
@@ -214,6 +251,8 @@ private class FakeAuthRepository(private val onRegister: () -> Unit) : AuthRepos
 }
 
 private class FakeSessionRepository(
+    private val revoked: Boolean = true,
+    var failLogout: Boolean = false,
     var tokens: SessionTokens? = SessionTokens("access", "refresh", 900),
     private val failRefresh: Boolean = false,
     private val refreshGate: CompletableDeferred<Unit>? = null,
@@ -228,7 +267,8 @@ private class FakeSessionRepository(
     }
 
     override suspend fun logout(): Boolean {
+        check(!failLogout)
         tokens = null
-        return true
+        return revoked
     }
 }

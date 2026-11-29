@@ -4,6 +4,10 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
 import org.example.project.chat.domain.ChatTemplateLoadIssue
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +28,21 @@ import kotlin.test.assertFailsWith
 
 class MergedChatTemplateRepositoryTest {
     @Test
+    fun snapshotsAreProducedOnInjectedDispatcher() = runBlocking {
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+        }
+        val local = object : LocalChatTemplateStore by FakeLocalStore() {
+            override suspend fun read(): List<ChatTemplate> {
+                assertEquals(dispatcher, currentCoroutineContext()[ContinuationInterceptor])
+                return listOf(ChatTemplate("local", "Tutor", "", "Local", true))
+            }
+        }
+        val result = MergedChatTemplateRepository(FakeCatalogRepository(), local, dispatcher).categories().last()
+        assertEquals("local", result.categories.single().templates.single().id)
+    }
+
+    @Test
     fun exactPageSizeFinishesOnEmptyNextPage() = runBlocking {
         val catalog = FakeCatalogRepository((0 until 100).map { template("remote-$it", "Plans") })
         val result = MergedChatTemplateRepository(catalog, FakeLocalStore()).categories().last()
@@ -43,7 +62,7 @@ class MergedChatTemplateRepositoryTest {
     }
 
     @Test
-    fun localDataIsEmittedBeforeAnyNetworkRequest() = runBlocking {
+    fun localDataIsFirstSnapshotEvenWhenNetworkFails() = runBlocking {
         val local = ChatTemplate("local", "My template", "Instruction", "Personal", true)
         val catalog = FakeCatalogRepository().also { it.failAtOffset = 0 }
         val repository = MergedChatTemplateRepository(catalog, FakeLocalStore(listOf(local), listOf("Empty")))
@@ -54,7 +73,6 @@ class MergedChatTemplateRepositoryTest {
         assertEquals(listOf(local), first.categories.first().templates)
         assertTrue(first.isLoading)
         assertTrue(first.issues.isEmpty())
-        assertTrue(catalog.offsets.isEmpty())
     }
 
     @Test

@@ -86,7 +86,7 @@ class SessionClient(
             val old = store.read() ?: return@withLock null
             try {
                 val tokens = requestTokens("api/v1/auth/refresh", RefreshRequest(old.refreshToken))
-                store.write(tokens)
+                withContext(NonCancellable) { store.write(tokens) }
                 tokens
             } catch (error: AuthException.Unauthorized) {
                 withContext(NonCancellable) { store.clear() }
@@ -116,7 +116,10 @@ class SessionClient(
             } catch (_: Exception) {
                 false
             } finally {
-                withContext(NonCancellable) { store.clear() }
+                withContext(NonCancellable) {
+                    try { store.clear() }
+                    catch (error: Exception) { throw AuthException.LocalSessionNotCleared(error) }
+                }
             }
         }
     }

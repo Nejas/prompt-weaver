@@ -68,8 +68,15 @@ class ProfileComponent(
 
     private fun performLogout() {
         if (state.value.isLoggingOut) return
-        mutableState.value = state.value.copy(isLoggingOut = true)
+        mutableState.value = state.value.copy(isLoggingOut = true, logoutError = null)
         loadJob?.cancel()
         onLogout()
+    }
+
+    fun onLogoutFailed() {
+        mutableState.value = state.value.copy(
+            isLoggingOut = false, isLoading = false,
+            logoutError = "Не удалось удалить сессию с устройства. Повторите выход из аккаунта.",
+        )
     }
 }

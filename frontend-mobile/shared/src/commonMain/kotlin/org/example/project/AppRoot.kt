@@ -100,7 +100,8 @@ class AppRoot(
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Exception) {
-                                // Local session removal is attempted by the repository even if revocation fails.
+                                reportLogoutFailure()
+                                return@launch
                             }
                             navigation.replaceAll(Config.Auth)
                         }
@@ -129,6 +130,11 @@ class AppRoot(
                 ),
             )
         }
+    }
+
+    private fun reportLogoutFailure() {
+        stack.value.items.map { it.instance }.filterIsInstance<Child.Profile>()
+            .lastOrNull()?.component?.onLogoutFailed()
     }
 
     private fun applyPromptToChat(prompt: AppliedTemplatePrompt) {

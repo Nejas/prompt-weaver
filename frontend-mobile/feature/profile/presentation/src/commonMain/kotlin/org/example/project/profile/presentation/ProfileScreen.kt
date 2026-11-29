@@ -99,6 +99,7 @@ fun ProfileScreenContent(state: ProfileState, onIntent: (ProfileIntent) -> Unit)
         )
         CompliTextButton(text = "Настройки", onClick = { onIntent(ProfileIntent.OpenSettings) }, modifier = Modifier.fillMaxWidth())
 
+        state.logoutError?.let { Text(it, color = CompliTheme.colors.rejected, style = CompliTheme.typography.bodySmall) }
         CompliTextButton(
             text = "Выйти из аккаунта",
             onClick = { onIntent(ProfileIntent.Logout) },

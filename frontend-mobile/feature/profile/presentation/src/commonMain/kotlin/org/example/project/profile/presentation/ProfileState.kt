@@ -7,6 +7,7 @@ data class ProfileState(
     val isLoading: Boolean = true,
     val error: String? = null,
     val isLoggingOut: Boolean = false,
+    val logoutError: String? = null,
 ) {
     val firstName: String get() = profile?.firstName.orEmpty()
     val lastName: String get() = profile?.lastName.orEmpty()

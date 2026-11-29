@@ -30,7 +30,7 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
     single { GatewayConfig(gatewayBaseUrl) }
     single { createHttpClient(get()) }
     single<CatalogRepository> { HttpCatalogRepository(get(), get<DispatcherProvider>().io) }
-    single<ChatTemplateRepository> { MergedChatTemplateRepository(get(), localTemplates) }
+    single<ChatTemplateRepository> { MergedChatTemplateRepository(get(), localTemplates, get<DispatcherProvider>().default) }
     single { SessionClient(get(), tokenStore, get<DispatcherProvider>().io) }
     single<AuthRepository> { get<SessionClient>() }
     single<SessionRepository> { get<SessionClient>() }
