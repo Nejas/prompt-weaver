@@ -232,8 +232,11 @@ paths:
     post:
       tags: [Prompts]
       operationId: generatePromptResponse
-      summary: Generate a model response for a composed prompt
-      description: The server selects the configured model. Clients cannot select a provider or model.
+      summary: Generate a response with optional local or server instructions
+      description: |
+        Send a message alone, with local_prompt, or with template_version_id and
+        optional parameters/rule_set_id. Local and server instructions cannot be
+        combined. The server selects the model; the response reports its identifier.
       security:
         - bearerAuth: []
       requestBody:
@@ -383,21 +386,58 @@ components:
               minLength: 1
               maxLength: 128
     GenerateRequest:
-      allOf:
-        - $ref: '#/components/schemas/ComposeRequest'
-        - type: object
-          required: [message]
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 12000
+          pattern: '\S'
+        template_version_id:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+          pattern: '\S'
+        parameters:
+          type: object
+          additionalProperties: { type: string }
+          default: {}
+        local_prompt:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 12000
+          pattern: '\S'
+        rule_set_id:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+      oneOf:
+        - title: Plain message
           properties:
-            message:
-              type: string
-              minLength: 1
-              maxLength: 12000
-            rule_set_id:
-              anyOf:
-                - type: string
-                  minLength: 1
-                  maxLength: 128
-                - type: 'null'
+            template_version_id: { type: 'null' }
+            local_prompt: { type: 'null' }
+            parameters: { maxProperties: 0 }
+            rule_set_id: { type: 'null' }
+        - title: Local instruction
+          required: [local_prompt]
+          properties:
+            local_prompt: { type: string }
+            template_version_id: { type: 'null' }
+            parameters: { maxProperties: 0 }
+            rule_set_id: { type: 'null' }
+        - title: Server template
+          required: [template_version_id]
+          properties:
+            template_version_id: { type: string }
+            local_prompt: { type: 'null' }
+      examples:
+        - message: Explain recursion
+        - message: Explain recursion
+          local_prompt: Explain simply with examples
+        - message: Give an example
+          template_version_id: version-id
+          parameters: { topic: Recursion }
     ComposeResult:
       type: object
       required: [template_version_id, prompt]
@@ -415,7 +455,7 @@ components:
       type: object
       required: [template_version_id, rule_set_id, model, response, usage]
       properties:
-        template_version_id: { type: string }
+        template_version_id: { type: [string, 'null'] }
         rule_set_id:
           anyOf:
             - type: string
@@ -425,7 +465,7 @@ components:
         usage:
           type: object
           additionalProperties:
-            type: integer
+            type: number
     TemplateSummary:
       type: object
       required: [id, title, description, category, slug]

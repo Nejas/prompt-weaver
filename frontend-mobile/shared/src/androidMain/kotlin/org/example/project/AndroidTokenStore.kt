@@ -73,5 +73,13 @@ class AndroidTokenStore(context: Context) : TokenStore {
         }
     } }
 
-    override suspend fun clear(): Unit = withContext(Dispatchers.IO) { mutex.withLock { atomicFile.delete() } }
+    override suspend fun clear(): Unit = withContext(Dispatchers.IO) { mutex.withLock {
+        atomicFile.delete()
+        val sessionFiles = listOf(file, java.io.File(directory, "auth-session.bak"), java.io.File(directory, "auth-session.new"))
+        // AtomicFile versions differ in which backup files they remove.
+        sessionFiles.forEach { if (it.exists()) it.delete() }
+        if (sessionFiles.any { it.exists() }) {
+            throw java.io.IOException("Could not remove all session files")
+        }
+    } }
 }

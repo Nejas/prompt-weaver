@@ -11,21 +11,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import org.example.project.auth.domain.AuthException
 import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.SessionRepository
+import org.example.project.auth.domain.SessionRecoveryRepository
+import org.example.project.auth.domain.SessionRecoveryResult
+import org.example.project.auth.domain.SessionRecoveryError
 import org.example.project.auth.presentation.SessionComponent
 import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.catalog.presentation.DetailsComponent
 import org.example.project.chat.presentation.ChatComponent
 import org.example.project.profile.presentation.ProfileComponent
+import org.example.project.profile.domain.ProfileRepository
 import org.example.project.settings.presentation.SettingsComponent
-import org.example.project.settings.presentation.SettingsState
+import org.example.project.settings.domain.AppSettings
+import org.example.project.settings.domain.SettingsRepository
+import org.example.project.chat.domain.ChatHistoryRepository
 import org.example.project.chat.domain.ChatTemplateRepository
+import org.example.project.chat.domain.GenerationRepository
+import org.example.project.chat.domain.GenerationContext
+import org.example.project.catalog.domain.AppliedTemplatePrompt
 
 class AppRoot(
     context: ComponentContext,
@@ -33,12 +43,19 @@ class AppRoot(
     authRepository: AuthRepository,
     sessionRepository: SessionRepository,
     dispatcher: CoroutineDispatcher,
+    private val profileRepository: ProfileRepository,
+    private val sessionRecoveryRepository: SessionRecoveryRepository,
     private val chatTemplates: ChatTemplateRepository? = null,
+    private val generation: GenerationRepository? = null,
+    private val settingsRepository: SettingsRepository,
+    private val historyFactory: () -> ChatHistoryRepository? = { null },
 ) : ComponentContext by context {
     private val navigation = StackNavigation<Config>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val mutableSettings = kotlinx.coroutines.flow.MutableStateFlow(SettingsState())
-    val settings = mutableSettings.asStateFlow()
+    private var recoveryJob: Job? = null
+    private val mutableStartupState = kotlinx.coroutines.flow.MutableStateFlow(StartupState())
+    val startupState = mutableStartupState.asStateFlow()
+    val settings = settingsRepository.state
     val stack = childStack(
         source = navigation,
         serializer = Config.serializer(),
@@ -66,6 +83,9 @@ class AppRoot(
                     templates = chatTemplates,
                     dispatcher = dispatcher,
                     onUseTemplate = { navigation.pushNew(Config.TemplateDetails(it)) },
+                    generation = generation,
+                    history = historyFactory(),
+                    shouldSaveHistory = { settings.value.loaded && settings.value.settings.saveHistory },
                 ),
             )
             is Config.TemplateDetails -> Child.TemplateDetails(
@@ -74,15 +94,15 @@ class AppRoot(
                     versionId = config.versionId,
                     repository = catalogRepository,
                     dispatcher = dispatcher,
-                    onApply = { applyPromptToChat(it) },
+                    onApplyTemplate = { applyPromptToChat(it) },
                     back = { navigation.pop() },
                 ),
             )
-            Config.Settings -> Child.Settings(SettingsComponent(child, mutableSettings, onBack = { navigation.pop() }))
+            Config.Settings -> Child.Settings(SettingsComponent(child, settings, onChange = ::changeSettings, onReload = ::reloadSettings, onBack = { navigation.pop() }))
             Config.Profile -> Child.Profile(
                 ProfileComponent(
                     context = child,
-                    fetchAccessToken = { sessionRepository.refresh()?.accessToken },
+                    repository = profileRepository,
                     dispatcher = dispatcher,
                     onBack = { navigation.pop() },
                     onChat = { navigation.pop() },
@@ -93,7 +113,8 @@ class AppRoot(
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Exception) {
-                                // Local session removal is attempted by the repository even if revocation fails.
+                                reportLogoutFailure()
+                                return@launch
                             }
                             navigation.replaceAll(Config.Auth)
                         }
@@ -107,44 +128,66 @@ class AppRoot(
                     sessions = sessionRepository,
                     dispatcher = dispatcher,
                     onLoggedOut = { navigation.replaceAll(Config.Auth) },
-                    openChat = {
-                        scope.launch {
-                            try {
-                                if (sessionRepository.refresh() != null) navigation.replaceAll(Config.Chat)
-                                else navigation.replaceAll(Config.Auth)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                navigation.replaceAll(Config.Auth)
-                            }
-                        }
-                    },
+                    openChat = ::reopenChat,
                 ),
             )
         }
     }
 
-    private fun applyPromptToChat(text: String) {
+    private fun changeSettings(change: (AppSettings) -> AppSettings) { scope.launch { settingsRepository.update(change) } }
+    private fun reloadSettings() { scope.launch { settingsRepository.load() } }
+
+    private fun reportLogoutFailure() {
+        stack.value.items.map { it.instance }.filterIsInstance<Child.Profile>()
+            .lastOrNull()?.component?.onLogoutFailed()
+    }
+
+    private fun applyPromptToChat(prompt: AppliedTemplatePrompt) {
         if (stack.value.active.instance !is Child.TemplateDetails) return
         val chat = stack.value.items.map { it.instance }.filterIsInstance<Child.Chat>().lastOrNull()
             ?: return
         navigation.pop { popped ->
-            if (popped) chat.component.applyPrompt(text)
+            if (popped) chat.component.applyPrompt(
+                prompt.text, GenerationContext(prompt.templateVersionId, prompt.parameters),
+            )
         }
     }
 
     init {
         lifecycle.doOnDestroy { scope.cancel() }
-        scope.launch {
+        navigation.replaceAll(Config.Loading)
+        restoreSession()
+    }
+
+    private fun reopenChat() {
+        navigation.replaceAll(Config.Loading)
+        restoreSession()
+    }
+
+    fun onStartupIntent(intent: StartupIntent) {
+        when (intent) {
+            StartupIntent.Retry -> if (stack.value.active.instance == Child.Loading) restoreSession()
+        }
+    }
+
+    private fun restoreSession() {
+        if (recoveryJob?.isActive == true) return
+        mutableStartupState.value = mutableStartupState.value.copy(isLoading = true)
+        recoveryJob = scope.launch {
             try {
-                if (sessionRepository.refresh() != null) navigation.replaceAll(Config.Chat)
-                else navigation.replaceAll(Config.Auth)
+                if (!settings.value.loaded) settingsRepository.load()
+                val result = sessionRecoveryRepository.restore()
+                ensureActive()
+                mutableStartupState.value = StartupState()
+                when (result) {
+                    SessionRecoveryResult.Ready -> navigation.replaceAll(Config.Chat)
+                    SessionRecoveryResult.SignInRequired -> navigation.replaceAll(Config.Auth)
+                    is SessionRecoveryResult.Failed -> mutableStartupState.value = StartupState(error = result.error)
+                }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: AuthException) {
-                navigation.replaceAll(Config.Auth)
             } catch (_: Exception) {
-                navigation.replaceAll(Config.Auth)
+                mutableStartupState.value = StartupState(error = SessionRecoveryError.UNEXPECTED)
             }
         }
     }

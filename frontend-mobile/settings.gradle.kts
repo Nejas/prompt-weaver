@@ -35,4 +35,6 @@ include(":feature:auth:domain", ":feature:auth:data", ":feature:auth:presentatio
 include(":feature:chat:presentation")
 include(":feature:chat:domain", ":feature:chat:data")
 include(":feature:profile:presentation")
+include(":feature:profile:domain", ":feature:profile:data")
 include(":feature:settings:presentation")
+include(":feature:settings:domain", ":feature:settings:data")

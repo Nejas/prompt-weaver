@@ -2,11 +2,21 @@ package org.example.project.chat.presentation
 
 import org.example.project.chat.domain.ChatTemplateCategory
 import org.example.project.chat.domain.ChatTemplate
+import org.example.project.chat.domain.GenerationContext
+import org.example.project.chat.domain.GenerationRequest
 
 data class ChatState(
-    val model: ChatModel = ChatModel.GeminiFlash,
+    val model: String? = null,
     val draft: String = "",
-    val messages: List<ChatMessage> = listOf(ChatMessage.DemoUser, ChatMessage.DemoAssistant),
+    val messages: List<ChatMessage> = emptyList(),
+    val historyLoading: Boolean = false,
+    val historyError: String? = null,
+    val generationContext: GenerationContext? = null,
+    val appliedTemplateTitle: String? = null,
+    val pendingGenerationContext: GenerationContext? = null,
+    val generating: Boolean = false,
+    val generationError: String? = null,
+    val failedGeneration: GenerationRequest? = null,
     val templateCategories: List<ChatTemplateCategory> = emptyList(),
     val templatesLoading: Boolean = false,
     val templatesError: String? = null,
@@ -24,10 +34,7 @@ data class ChatState(
     val pendingPrompt: String? = null,
 )
 
-enum class ChatModel { GeminiFlash }
-
 sealed interface ChatMessage {
-    data object DemoUser : ChatMessage
-    data object DemoAssistant : ChatMessage
     data class User(val text: String) : ChatMessage
+    data class Assistant(val text: String, val model: String) : ChatMessage
 }

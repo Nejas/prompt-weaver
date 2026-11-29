@@ -31,6 +31,12 @@ The phone and computer must be on the same Wi-Fi network. In `backend/.env`, set
 
 For iOS, set `GATEWAY_BASE_URL` in the Xcode build settings or `iosApp/Configuration/Config.xcconfig`. The default localhost address is suitable for the simulator; on a physical device use the computer's reachable LAN address. The debug configuration permits local HTTP networking; production should use HTTPS.
 
+### Chat and template instructions
+
+The chat sends messages through Gateway without requiring a template. To add an instruction, select a local template and press the apply arrow. Its instruction is sent as `local_prompt`, separately from the message draft. The applied template is shown above the conversation; use “Убрать шаблон” to return to plain chat.
+
+For a server template, open its parameter form, compose the prompt and apply it to chat. Generation sends the version ID and parameters so Gateway assembles the instruction itself. Local and server instructions replace one another rather than being combined. Generation requires a signed-in session; the model and provider credentials remain server-side. Requests currently contain one user message, without automatically including earlier conversation messages.
+
 ### Running tests
 
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
