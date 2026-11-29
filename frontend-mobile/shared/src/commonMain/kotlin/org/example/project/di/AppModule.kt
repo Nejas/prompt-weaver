@@ -11,6 +11,10 @@ import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.chat.data.LocalChatTemplateStore
 import org.example.project.chat.data.MergedChatTemplateRepository
 import org.example.project.chat.domain.ChatTemplateRepository
+import org.example.project.chat.domain.GenerationRepository
+import org.example.project.chat.domain.GenerationException
+import org.example.project.chat.data.HttpGenerationRepository
+import org.example.project.auth.domain.AuthException
 import org.example.project.network.GatewayConfig
 import org.example.project.network.createHttpClient
 import org.koin.core.Koin
@@ -27,7 +31,14 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
     single { SessionClient(get(), tokenStore, get<DispatcherProvider>().io) }
     single<AuthRepository> { get<SessionClient>() }
     single<SessionRepository> { get<SessionClient>() }
-    factory { (context: ComponentContext) -> AppRoot(context, get(), get(), get(), get<DispatcherProvider>().main, get()) }
+    single<GenerationRepository> {
+        val sessions = get<SessionRepository>()
+        HttpGenerationRepository(get(), get<DispatcherProvider>().io) {
+            try { sessions.refresh()?.accessToken }
+            catch (_: AuthException.Unauthorized) { throw GenerationException(GenerationException.Reason.UNAUTHORIZED) }
+        }
+    }
+    factory { (context: ComponentContext) -> AppRoot(context, get(), get(), get(), get<DispatcherProvider>().main, get(), get()) }
 }
 
 fun initializeDependencies(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore): Koin =

@@ -12,6 +12,7 @@ class DetailsComponent(
     private val repository: CatalogRepository,
     dispatcher: CoroutineDispatcher,
     private val onApply: ((String) -> Unit)? = null,
+    private val onApplyTemplate: ((AppliedTemplatePrompt) -> Unit)? = null,
     val back: () -> Unit,
 ) : ComponentContext by context {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -19,7 +20,7 @@ class DetailsComponent(
     val state: StateFlow<DetailsState> = mutableState.asStateFlow()
     private var job: Job? = null
     private var composeJob: Job? = null
-    val canApply: Boolean get() = onApply != null
+    val canApply: Boolean get() = onApply != null || onApplyTemplate != null
 
     init {
         lifecycle.doOnDestroy { scope.cancel() }
@@ -40,7 +41,9 @@ class DetailsComponent(
     private fun apply() {
         val current = mutableState.value as? DetailsState.Loaded ?: return
         val result = current.result?.takeIf { it.isNotBlank() } ?: return
-        onApply?.invoke(result)
+        if (onApplyTemplate != null) {
+            onApplyTemplate.invoke(AppliedTemplatePrompt(result, versionId, current.values.toMap()))
+        } else onApply?.invoke(result)
     }
 
     fun reload() {

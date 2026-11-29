@@ -46,7 +46,8 @@ internal fun ChatTemplateCreationSheet(state: ChatState, onIntent: (ChatIntent) 
             )
             CompliTextField(
                 state.templateDescriptionDraft, { onIntent(ChatIntent.ChangeTemplateDescription(it)) },
-                Modifier.fillMaxWidth(), label = "Описание", enabled = !saving,
+                Modifier.fillMaxWidth(), label = "Инструкция для модели", enabled = !saving,
+                supportingText = "Дополняет ваше сообщение. До 12 000 символов.",
             )
             Text("Категория", style = CompliTheme.typography.titleSmall)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(CompliTheme.spacing.small)) {

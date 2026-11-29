@@ -26,6 +26,9 @@ import org.example.project.profile.presentation.ProfileComponent
 import org.example.project.settings.presentation.SettingsComponent
 import org.example.project.settings.presentation.SettingsState
 import org.example.project.chat.domain.ChatTemplateRepository
+import org.example.project.chat.domain.GenerationRepository
+import org.example.project.chat.domain.GenerationContext
+import org.example.project.catalog.domain.AppliedTemplatePrompt
 
 class AppRoot(
     context: ComponentContext,
@@ -34,6 +37,7 @@ class AppRoot(
     sessionRepository: SessionRepository,
     dispatcher: CoroutineDispatcher,
     private val chatTemplates: ChatTemplateRepository? = null,
+    private val generation: GenerationRepository? = null,
 ) : ComponentContext by context {
     private val navigation = StackNavigation<Config>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -66,6 +70,7 @@ class AppRoot(
                     templates = chatTemplates,
                     dispatcher = dispatcher,
                     onUseTemplate = { navigation.pushNew(Config.TemplateDetails(it)) },
+                    generation = generation,
                 ),
             )
             is Config.TemplateDetails -> Child.TemplateDetails(
@@ -74,7 +79,7 @@ class AppRoot(
                     versionId = config.versionId,
                     repository = catalogRepository,
                     dispatcher = dispatcher,
-                    onApply = { applyPromptToChat(it) },
+                    onApplyTemplate = { applyPromptToChat(it) },
                     back = { navigation.pop() },
                 ),
             )
@@ -124,12 +129,14 @@ class AppRoot(
         }
     }
 
-    private fun applyPromptToChat(text: String) {
+    private fun applyPromptToChat(prompt: AppliedTemplatePrompt) {
         if (stack.value.active.instance !is Child.TemplateDetails) return
         val chat = stack.value.items.map { it.instance }.filterIsInstance<Child.Chat>().lastOrNull()
             ?: return
         navigation.pop { popped ->
-            if (popped) chat.component.applyPrompt(text)
+            if (popped) chat.component.applyPrompt(
+                prompt.text, GenerationContext(prompt.templateVersionId, prompt.parameters),
+            )
         }
     }
 

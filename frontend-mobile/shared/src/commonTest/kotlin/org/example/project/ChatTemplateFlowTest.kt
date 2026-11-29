@@ -21,13 +21,37 @@ import org.example.project.chat.domain.ChatTemplateDraft
 import org.example.project.chat.domain.ChatTemplateRepository
 import org.example.project.chat.presentation.ChatComponent
 import org.example.project.chat.presentation.ChatIntent
+import org.example.project.chat.presentation.ChatMessage
+import org.example.project.chat.domain.GenerationResult
+import org.example.project.chat.domain.GenerationRepository
+import org.example.project.chat.domain.GenerationRequest
 import org.example.project.profile.presentation.ProfileIntent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertNotNull
 
 class ChatTemplateFlowTest {
+    @Test
+    fun appliedTemplateParametersReachGenerationWithEditedMessage() {
+        val requests = mutableListOf<GenerationRequest>()
+        val root = createRoot(GenerationRepository { requests += it; GenerationResult("Model answer", "test-model") })
+        val chat = openChat(root)
+        val details = openTemplate(root, chat)
+        details.onIntent(DetailsIntent.SetValue("topic", "Kotlin"))
+        details.onIntent(DetailsIntent.Compose)
+        details.onIntent(DetailsIntent.Apply)
+        chat.onIntent(ChatIntent.ChangeDraft("Explain with examples"))
+        chat.onIntent(ChatIntent.Send)
+
+        val context = assertNotNull(requests.single().context)
+        assertEquals("v1", context.templateVersionId)
+        assertEquals(mapOf("topic" to "Kotlin"), context.parameters)
+        assertEquals("Explain with examples", requests.single().message)
+        assertEquals(ChatMessage.Assistant("Model answer", "test-model"), chat.state.value.messages.last())
+    }
+
     @Test
     fun composedPromptReturnsToExistingChatWithoutSending() {
         val root = createRoot()
@@ -44,6 +68,8 @@ class ChatTemplateFlowTest {
         assertEquals("Explain Kotlin", chat.state.value.draft)
         assertEquals(originalMessages, chat.state.value.messages)
         assertEquals("Learning", chat.state.value.selectedCategory)
+        assertEquals("v1", chat.state.value.generationContext?.templateVersionId)
+        assertEquals(mapOf("topic" to "Kotlin"), chat.state.value.generationContext?.parameters)
     }
 
     @Test
@@ -96,7 +122,7 @@ class ChatTemplateFlowTest {
         assertIs<AppRoot.Child.TemplateDetails>(root.stack.value.active.instance).component
     }
 
-    private fun createRoot() = AppRoot(
+    private fun createRoot(generation: GenerationRepository? = null) = AppRoot(
         context = DefaultComponentContext(LifecycleRegistry()),
         catalogRepository = FlowCatalogRepository(),
         authRepository = object : AuthRepository {
@@ -110,6 +136,7 @@ class ChatTemplateFlowTest {
             override suspend fun logout() = true
         },
         dispatcher = Dispatchers.Unconfined,
+        generation = generation,
         chatTemplates = object : ChatTemplateRepository {
             override suspend fun categories() = listOf(ChatTemplateCategory(
                 "Learning", listOf(ChatTemplate("v1", "Explain", "", "Learning", false)), false,

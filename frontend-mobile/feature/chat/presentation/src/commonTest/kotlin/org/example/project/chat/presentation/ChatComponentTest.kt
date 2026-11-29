@@ -9,11 +9,150 @@ import org.example.project.chat.domain.ChatTemplate
 import org.example.project.chat.domain.ChatTemplateCategory
 import org.example.project.chat.domain.ChatTemplateDraft
 import org.example.project.chat.domain.ChatTemplateRepository
+import org.example.project.chat.domain.GenerationContext
+import org.example.project.chat.domain.GenerationResult
+import org.example.project.chat.domain.GenerationRepository
+import org.example.project.chat.domain.GenerationRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ChatComponentTest {
+    @Test
+    fun modelIsUnknownUntilResponseAndEachAnswerKeepsItsModel() {
+        var attempt = 0
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository {
+                attempt++
+                if (attempt == 3) error("offline")
+                GenerationResult("Answer $attempt", "provider/model-$attempt")
+            })
+        assertEquals(null, component.state.value.model)
+        for (i in 1..2) {
+            component.onIntent(ChatIntent.ChangeDraft("Question $i"))
+            component.onIntent(ChatIntent.Send)
+            assertEquals("provider/model-$i", component.state.value.model)
+        }
+        val answers = component.state.value.messages.filterIsInstance<ChatMessage.Assistant>()
+        assertEquals(listOf("provider/model-1", "provider/model-2"), answers.map { it.model })
+        component.onIntent(ChatIntent.ChangeDraft("Fails"))
+        component.onIntent(ChatIntent.Send)
+        assertEquals("provider/model-2", component.state.value.model)
+        assertEquals(answers, component.state.value.messages.filterIsInstance<ChatMessage.Assistant>())
+    }
+
+    @Test
+    fun applyingLocalTemplateAfterFailureKeepsErrorAndRetryContext() {
+        val requests = mutableListOf<GenerationRequest>()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository { requests += it; if (requests.size == 1) error("offline"); GenerationResult("Answer", "test-model") },
+            templates = object : ChatTemplateRepository {
+                override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                    ChatTemplate("valid", "Tutor", "Be concise", "Local", true),
+                    ChatTemplate("invalid", "Empty", "", "Local", true),
+                ), true))
+                override suspend fun createCategory(name: String) = Unit
+                override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
+            })
+        component.onIntent(ChatIntent.ChangeDraft("Question"))
+        component.onIntent(ChatIntent.Send)
+        val originalError = component.state.value.generationError
+        assertTrue(originalError != null)
+        for (id in listOf("invalid", "valid")) {
+            component.onIntent(ChatIntent.SelectTemplate(id))
+            component.onIntent(ChatIntent.UseSelectedTemplate)
+            assertEquals(originalError, component.state.value.generationError)
+        }
+        component.onIntent(ChatIntent.RetryGeneration)
+        assertEquals(listOf(GenerationRequest(message = "Question"), GenerationRequest(message = "Question")), requests)
+        assertEquals(GenerationContext(localPrompt = "Be concise"), component.state.value.generationContext)
+        assertEquals(null, component.state.value.generationError)
+    }
+
+    @Test
+    fun retriesOriginalRequestInEveryModeAfterInstructionAndDraftChange() {
+        val modes = listOf(null, GenerationContext(localPrompt = "Be concise"), GenerationContext("v1", mapOf("topic" to "KMP")))
+        for (mode in modes) {
+            val requests = mutableListOf<GenerationRequest>()
+            val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()),
+                dispatcher = Dispatchers.Unconfined, generation = GenerationRepository {
+                    requests += it
+                    if (requests.size == 1) error("offline")
+                    GenerationResult("Answer", "test-model")
+                })
+            component.applyPrompt("Original", mode)
+            component.onIntent(ChatIntent.Send)
+            component.onIntent(ChatIntent.ClearTemplateInstruction)
+            component.onIntent(ChatIntent.ChangeDraft("Next"))
+            assertTrue(component.state.value.generationError != null)
+            component.onIntent(ChatIntent.RetryGeneration)
+            assertEquals(listOf(GenerationRequest(mode, "Original"), GenerationRequest(mode, "Original")), requests)
+            assertEquals("Next", component.state.value.draft)
+            assertEquals(2, component.state.value.messages.size)
+            component.onIntent(ChatIntent.Send)
+            assertEquals(GenerationRequest(message = "Next"), requests.last())
+        }
+    }
+
+    @Test
+    fun invalidLocalInstructionPreservesAppliedServerTemplateAndDraft() {
+        for (instruction in listOf("", " ", "x".repeat(12001))) {
+            val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+                templates = object : ChatTemplateRepository {
+                    override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                        ChatTemplate("local", "Tutor", instruction, "Local", true),
+                    ), true))
+                    override suspend fun createCategory(name: String) = Unit
+                    override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
+                })
+            val previous = GenerationContext("server", mapOf("topic" to "KMP"))
+            component.applyPrompt("Question", previous)
+            component.onIntent(ChatIntent.SelectTemplate("local"))
+            component.onIntent(ChatIntent.UseSelectedTemplate)
+            assertEquals(previous, component.state.value.generationContext)
+            assertEquals("Question", component.state.value.draft)
+            assertTrue(component.state.value.generationError != null)
+            component.onIntent(ChatIntent.ClearTemplateInstruction)
+            assertEquals(null, component.state.value.generationError)
+            assertEquals(null, component.state.value.generationContext)
+        }
+    }
+
+    @Test
+    fun creatingLocalTemplateValidatesInstructionWithoutLosingInput() {
+        val repository = RecordingTemplateRepository()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), templates = repository, dispatcher = Dispatchers.Unconfined)
+        component.onIntent(ChatIntent.ShowTemplateForm)
+        component.onIntent(ChatIntent.ChangeTemplateTitle("Tutor"))
+        for (instruction in listOf(" ", "x".repeat(12001))) {
+            component.onIntent(ChatIntent.ChangeTemplateDescription(instruction))
+            component.onIntent(ChatIntent.CreateTemplate)
+            assertTrue(repository.createdTemplates.isEmpty())
+            assertTrue(component.state.value.templateFormVisible)
+            assertEquals(instruction, component.state.value.templateDescriptionDraft)
+            assertTrue(component.state.value.templateFormError != null)
+        }
+        component.onIntent(ChatIntent.ChangeTemplateDescription("Explain step by step"))
+        component.onIntent(ChatIntent.CreateTemplate)
+        assertEquals(listOf(ChatTemplateDraft("Tutor", "Explain step by step", "Ideas")), repository.createdTemplates)
+    }
+
+    @Test
+    fun dismissingFailedGenerationAllowsNewMessageWithoutDuplicate() {
+        var fail = true
+        val requests = mutableListOf<GenerationRequest>()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository { requests += it; if (fail) error("offline"); GenerationResult("Answer", "test-model") })
+        component.onIntent(ChatIntent.ChangeDraft("First"))
+        component.onIntent(ChatIntent.Send)
+        component.onIntent(ChatIntent.ChangeDraft("Next"))
+        component.onIntent(ChatIntent.DismissGenerationFailure)
+        fail = false
+        component.onIntent(ChatIntent.Send)
+        assertEquals(listOf(GenerationRequest(message = "First"), GenerationRequest(message = "Next")), requests)
+        assertEquals(listOf(ChatMessage.User("First"), ChatMessage.User("Next"), ChatMessage.Assistant("Answer", "test-model")), component.state.value.messages)
+    }
+
     @Test
     fun applyingPromptToEmptyDraftDoesNotSendMessage() {
         val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()))
@@ -84,14 +223,120 @@ class ChatComponentTest {
     }
 
     @Test
-    fun sendAddsLocalUserMessageAndClearsDraft() {
-        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()))
+    fun sendGeneratesAnswerAndClearsDraft() {
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()),
+            dispatcher = Dispatchers.Unconfined, generation = GenerationRepository { GenerationResult("Ответ", "test-model") })
+        component.applyPrompt("Промпт", GenerationContext("v1", emptyMap()))
 
         component.onIntent(ChatIntent.ChangeDraft("Привет"))
         component.onIntent(ChatIntent.Send)
 
         assertEquals("", component.state.value.draft)
-        assertEquals(ChatMessage.User("Привет"), component.state.value.messages.last())
+        assertEquals(listOf(ChatMessage.User("Привет"), ChatMessage.Assistant("Ответ", "test-model")), component.state.value.messages)
+    }
+
+    @Test
+    fun missingGenerationRepositoryPreservesUnsentDraft() {
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()))
+        component.onIntent(ChatIntent.ChangeDraft("Question"))
+        component.onIntent(ChatIntent.Send)
+        assertEquals("Question", component.state.value.draft)
+        assertTrue(component.state.value.messages.isEmpty())
+        assertTrue(component.state.value.generationError != null)
+    }
+
+    @Test
+    fun ordinaryChatDoesNotRequireTemplate() {
+        var sent: GenerationRequest? = null
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()),
+            dispatcher = Dispatchers.Unconfined, generation = GenerationRepository { sent = it; GenerationResult("Answer", "test-model") })
+        component.onIntent(ChatIntent.ChangeDraft("Question"))
+        component.onIntent(ChatIntent.Send)
+        assertEquals(GenerationRequest(message = "Question"), sent)
+        assertEquals(listOf(ChatMessage.User("Question"), ChatMessage.Assistant("Answer", "test-model")), component.state.value.messages)
+    }
+
+    @Test
+    fun localInstructionKeepsUserDraftAndCanBeRemoved() {
+        val requests = mutableListOf<GenerationRequest>()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()),
+            dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository { requests += it; GenerationResult("Answer", "test-model") },
+            templates = object : ChatTemplateRepository {
+                override suspend fun categories() = listOf(ChatTemplateCategory("Local", listOf(
+                    ChatTemplate("local", "Tutor", "Explain step by step", "Local", true),
+                ), true))
+                override suspend fun createCategory(name: String) = Unit
+                override suspend fun createTemplate(draft: ChatTemplateDraft) = Unit
+            })
+        component.onIntent(ChatIntent.ChangeDraft("Question"))
+        component.onIntent(ChatIntent.SelectTemplate("local"))
+        component.onIntent(ChatIntent.UseSelectedTemplate)
+        assertEquals("Question", component.state.value.draft)
+        assertEquals("Tutor", component.state.value.appliedTemplateTitle)
+        component.onIntent(ChatIntent.Send)
+        assertEquals(GenerationRequest(GenerationContext(localPrompt = "Explain step by step"), "Question"), requests.single())
+        component.onIntent(ChatIntent.ClearTemplateInstruction)
+        component.onIntent(ChatIntent.ChangeDraft("Another question"))
+        component.onIntent(ChatIntent.Send)
+        assertEquals(null, requests.last().context)
+        assertEquals(null, component.state.value.appliedTemplateTitle)
+    }
+
+    @Test
+    fun failureRetryKeepsOriginalRequestAndDoesNotDuplicateUserMessage() {
+        val gate = CompletableDeferred<String>()
+        val requests = mutableListOf<GenerationRequest>()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository {
+                requests += it
+                if (requests.size == 1) error("offline")
+                GenerationResult(gate.await(), "test-model")
+            })
+        val original = GenerationContext("v1", mapOf("topic" to "Kotlin"))
+        component.applyPrompt("Question", original)
+        component.onIntent(ChatIntent.Send)
+        assertEquals(1, component.state.value.messages.size)
+        component.onIntent(ChatIntent.ChangeDraft("Next"))
+        component.onIntent(ChatIntent.RetryGeneration)
+        component.onIntent(ChatIntent.RetryGeneration)
+        component.onIntent(ChatIntent.Send)
+        assertEquals(2, requests.size)
+        assertEquals(requests.first(), requests.last())
+        assertEquals(original, requests.last().context)
+        assertTrue(component.state.value.generating)
+        gate.complete("Answer")
+        assertEquals("Next", component.state.value.draft)
+        assertEquals(listOf(ChatMessage.User("Question"), ChatMessage.Assistant("Answer", "test-model")), component.state.value.messages)
+        assertEquals(false, component.state.value.generating)
+    }
+
+    @Test
+    fun cancellingReplacementKeepsOriginalGenerationParameters() {
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()))
+        val original = GenerationContext("v1", mapOf("topic" to "First"))
+        val replacement = GenerationContext("v2", mapOf("topic" to "Second"))
+        component.applyPrompt("First", original)
+        component.applyPrompt("Second", replacement)
+        component.onIntent(ChatIntent.CancelDraftReplacement)
+        assertEquals(original, component.state.value.generationContext)
+        component.applyPrompt("Second", replacement)
+        component.onIntent(ChatIntent.ConfirmDraftReplacement)
+        assertEquals(replacement, component.state.value.generationContext)
+    }
+
+    @Test
+    fun destroyingComponentCancelsGeneration() {
+        val lifecycle = LifecycleRegistry()
+        lifecycle.onCreate()
+        val gate = CompletableDeferred<String>()
+        val component = ChatComponent(DefaultComponentContext(lifecycle), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository { GenerationResult(gate.await(), "test-model") })
+        component.applyPrompt("Question", GenerationContext("v1", emptyMap()))
+        component.onIntent(ChatIntent.Send)
+        lifecycle.onDestroy()
+        gate.complete("Late answer")
+        assertEquals(listOf(ChatMessage.User("Question")), component.state.value.messages)
     }
 
     @Test
@@ -187,6 +432,7 @@ class ChatComponentTest {
         assertEquals("idea", component.state.value.selectedTemplate?.id)
         component.onIntent(ChatIntent.ShowTemplateForm)
         component.onIntent(ChatIntent.ChangeTemplateTitle("Idea"))
+        component.onIntent(ChatIntent.ChangeTemplateDescription("Instruction"))
         component.onIntent(ChatIntent.ChangeTemplateCategory("Notes"))
         component.onIntent(ChatIntent.CreateTemplate)
 
@@ -199,7 +445,7 @@ class ChatComponentTest {
         assertTrue(component.state.value.templateFormVisible)
         gate.complete(Unit)
 
-        assertEquals(listOf(ChatTemplateDraft("Idea", "", "Notes")), repository.createdTemplates)
+        assertEquals(listOf(ChatTemplateDraft("Idea", "Instruction", "Notes")), repository.createdTemplates)
         assertEquals(false, component.state.value.templateFormVisible)
         assertEquals(false, component.state.value.templateSaving)
         assertEquals("Notes", component.state.value.selectedCategory)
@@ -212,6 +458,7 @@ class ChatComponentTest {
         val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), templates = repository, dispatcher = Dispatchers.Unconfined)
         component.onIntent(ChatIntent.ShowTemplateForm)
         component.onIntent(ChatIntent.ChangeTemplateTitle("Idea"))
+        component.onIntent(ChatIntent.ChangeTemplateDescription("Instruction"))
         component.onIntent(ChatIntent.ChangeTemplateCategory("Notes"))
 
         component.onIntent(ChatIntent.CreateTemplate)
@@ -294,6 +541,7 @@ class ChatComponentTest {
         assertTrue(loadError != null)
         component.onIntent(ChatIntent.ShowTemplateForm)
         component.onIntent(ChatIntent.ChangeTemplateTitle("First"))
+        component.onIntent(ChatIntent.ChangeTemplateDescription("Instruction"))
         component.onIntent(ChatIntent.ChangeCategoryDraft("Personal"))
         component.onIntent(ChatIntent.CreateTemplate)
         assertEquals(loadError, component.state.value.templatesError)
@@ -302,6 +550,26 @@ class ChatComponentTest {
         component.onIntent(ChatIntent.RetryTemplates)
         assertEquals(null, component.state.value.templatesError)
         assertEquals("Не удалось сохранить шаблон.", component.state.value.templateFormError)
+    }
+
+    @Test
+    fun invalidInstructionIsRejectedBeforeSavingAndFormStaysEditable() {
+        val repository = RecordingTemplateRepository()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), templates = repository, dispatcher = Dispatchers.Unconfined)
+        component.onIntent(ChatIntent.ShowTemplateForm)
+        component.onIntent(ChatIntent.ChangeTemplateTitle("Tutor"))
+        component.onIntent(ChatIntent.ChangeTemplateCategory("Ideas"))
+        for (instruction in listOf(" ", "x".repeat(12001))) {
+            component.onIntent(ChatIntent.ChangeTemplateDescription(instruction))
+            component.onIntent(ChatIntent.CreateTemplate)
+            assertTrue(repository.createdTemplates.isEmpty())
+            assertTrue(component.state.value.templateFormVisible)
+            assertEquals(instruction, component.state.value.templateDescriptionDraft)
+            assertTrue(component.state.value.templateFormError != null)
+        }
+        component.onIntent(ChatIntent.ChangeTemplateDescription("Explain clearly"))
+        component.onIntent(ChatIntent.CreateTemplate)
+        assertEquals("Explain clearly", repository.createdTemplates.single().description)
     }
 }
 

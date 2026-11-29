@@ -28,6 +28,23 @@ import org.example.project.ui.theme.CompliTheme
 @Composable
 internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
+        if (state.generationContext != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = CompliTheme.spacing.large, end = CompliTheme.spacing.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Применён шаблон: ${state.appliedTemplateTitle ?: "из каталога"}",
+                    Modifier.weight(1f), style = CompliTheme.typography.labelMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                CompliIconButton(
+                    onClick = { onIntent(ChatIntent.ClearTemplateInstruction) },
+                    contentDescription = "Убрать шаблон",
+                    colors = CompliButtonDefaults.textColors(), size = 48.dp,
+                ) { Text("×") }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(
                 modifier = Modifier.weight(1f),
@@ -99,10 +116,10 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                         }
                     }
                 }
-                if (state.selectedTemplate?.isLocal == false) {
+                if (state.selectedTemplate != null) {
                     CompliIconButton(
                         onClick = { onIntent(ChatIntent.UseSelectedTemplate) },
-                        contentDescription = "Открыть выбранный шаблон",
+                        contentDescription = if (state.selectedTemplate.isLocal) "Применить инструкцию" else "Открыть выбранный шаблон",
                         modifier = Modifier.padding(end = CompliTheme.spacing.small),
                         colors = CompliButtonDefaults.primaryColors(), size = 48.dp,
                     ) { Text("→") }
