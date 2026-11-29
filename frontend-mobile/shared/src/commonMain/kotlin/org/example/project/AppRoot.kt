@@ -11,13 +11,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import org.example.project.auth.domain.AuthException
 import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.SessionRepository
+import org.example.project.auth.domain.SessionRecoveryRepository
+import org.example.project.auth.domain.SessionRecoveryResult
+import org.example.project.auth.domain.SessionRecoveryError
 import org.example.project.auth.presentation.SessionComponent
 import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.catalog.presentation.DetailsComponent
@@ -38,11 +42,15 @@ class AppRoot(
     sessionRepository: SessionRepository,
     dispatcher: CoroutineDispatcher,
     private val profileRepository: ProfileRepository,
+    private val sessionRecoveryRepository: SessionRecoveryRepository,
     private val chatTemplates: ChatTemplateRepository? = null,
     private val generation: GenerationRepository? = null,
 ) : ComponentContext by context {
     private val navigation = StackNavigation<Config>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private var recoveryJob: Job? = null
+    private val mutableStartupState = kotlinx.coroutines.flow.MutableStateFlow(StartupState())
+    val startupState = mutableStartupState.asStateFlow()
     private val mutableSettings = kotlinx.coroutines.flow.MutableStateFlow(SettingsState())
     val settings = mutableSettings.asStateFlow()
     val stack = childStack(
@@ -115,18 +123,7 @@ class AppRoot(
                     sessions = sessionRepository,
                     dispatcher = dispatcher,
                     onLoggedOut = { navigation.replaceAll(Config.Auth) },
-                    openChat = {
-                        scope.launch {
-                            try {
-                                if (sessionRepository.refresh() != null) navigation.replaceAll(Config.Chat)
-                                else navigation.replaceAll(Config.Auth)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                navigation.replaceAll(Config.Auth)
-                            }
-                        }
-                    },
+                    openChat = ::reopenChat,
                 ),
             )
         }
@@ -150,16 +147,38 @@ class AppRoot(
 
     init {
         lifecycle.doOnDestroy { scope.cancel() }
-        scope.launch {
+        navigation.replaceAll(Config.Loading)
+        restoreSession()
+    }
+
+    private fun reopenChat() {
+        navigation.replaceAll(Config.Loading)
+        restoreSession()
+    }
+
+    fun onStartupIntent(intent: StartupIntent) {
+        when (intent) {
+            StartupIntent.Retry -> if (stack.value.active.instance == Child.Loading) restoreSession()
+        }
+    }
+
+    private fun restoreSession() {
+        if (recoveryJob?.isActive == true) return
+        mutableStartupState.value = mutableStartupState.value.copy(isLoading = true)
+        recoveryJob = scope.launch {
             try {
-                if (sessionRepository.refresh() != null) navigation.replaceAll(Config.Chat)
-                else navigation.replaceAll(Config.Auth)
+                val result = sessionRecoveryRepository.restore()
+                ensureActive()
+                mutableStartupState.value = StartupState()
+                when (result) {
+                    SessionRecoveryResult.Ready -> navigation.replaceAll(Config.Chat)
+                    SessionRecoveryResult.SignInRequired -> navigation.replaceAll(Config.Auth)
+                    is SessionRecoveryResult.Failed -> mutableStartupState.value = StartupState(error = result.error)
+                }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: AuthException) {
-                navigation.replaceAll(Config.Auth)
             } catch (_: Exception) {
-                navigation.replaceAll(Config.Auth)
+                mutableStartupState.value = StartupState(error = SessionRecoveryError.UNEXPECTED)
             }
         }
     }

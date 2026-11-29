@@ -24,7 +24,10 @@ fun AppRootScreen(root: AppRoot) {
         onDispose { subscription.cancel() }
     }
     when (val child = stack.active.instance) {
-        AppRoot.Child.Loading -> AppLoadingScreen()
+        AppRoot.Child.Loading -> {
+            val state by root.startupState.collectAsState()
+            StartupScreen(state, root::onStartupIntent)
+        }
         is AppRoot.Child.Auth -> AuthFlowScreen(child.component)
         is AppRoot.Child.Chat -> ChatScreen(child.component)
         is AppRoot.Child.TemplateDetails -> DetailsScreen(child.component)

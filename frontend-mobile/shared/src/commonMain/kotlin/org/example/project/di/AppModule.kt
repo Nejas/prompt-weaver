@@ -15,6 +15,8 @@ import org.example.project.chat.domain.GenerationRepository
 import org.example.project.chat.domain.GenerationException
 import org.example.project.chat.data.HttpGenerationRepository
 import org.example.project.auth.domain.AuthException
+import org.example.project.auth.domain.SessionRecoveryRepository
+import org.example.project.auth.data.DefaultSessionRecoveryRepository
 import org.example.project.profile.domain.ProfileRepository
 import org.example.project.profile.domain.ProfileException
 import org.example.project.profile.data.HttpProfileRepository
@@ -34,6 +36,7 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
     single { SessionClient(get(), tokenStore, get<DispatcherProvider>().io) }
     single<AuthRepository> { get<SessionClient>() }
     single<SessionRepository> { get<SessionClient>() }
+    single<SessionRecoveryRepository> { DefaultSessionRecoveryRepository(get()) }
     single<GenerationRepository> {
         val sessions = get<SessionRepository>()
         HttpGenerationRepository(get(), get<DispatcherProvider>().io) {
@@ -53,7 +56,7 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
         AppRoot(
             context = context, catalogRepository = get(), authRepository = get(),
             sessionRepository = get(), dispatcher = get<DispatcherProvider>().main,
-            profileRepository = get(), chatTemplates = get(), generation = get(),
+            profileRepository = get(), sessionRecoveryRepository = get(), chatTemplates = get(), generation = get(),
         )
     }
 }

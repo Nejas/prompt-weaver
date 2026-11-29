@@ -13,6 +13,9 @@ import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.RegisteredUser
 import org.example.project.auth.domain.Registration
 import org.example.project.auth.domain.SessionRepository
+import org.example.project.auth.domain.SessionRecoveryRepository
+import org.example.project.auth.domain.SessionRecoveryResult
+import org.example.project.auth.domain.SessionRecoveryError
 import org.example.project.auth.domain.SessionTokens
 import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.catalog.domain.ComposedPrompt
@@ -28,6 +31,48 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 
 class SharedCommonTest {
+    @Test
+    fun startupErrorCanRetryWithoutParallelRequestsOrOpeningAuth() {
+        var attempts = 0
+        val gate = CompletableDeferred<SessionRecoveryResult>()
+        val root = createRoot(recovery = SessionRecoveryRepository {
+            attempts++
+            if (attempts == 1) SessionRecoveryResult.Failed(SessionRecoveryError.SERVICE_UNAVAILABLE)
+            else gate.await()
+        })
+        assertIs<AppRoot.Child.Loading>(root.stack.value.active.instance)
+        assertEquals(SessionRecoveryError.SERVICE_UNAVAILABLE, root.startupState.value.error)
+        assertEquals(false, root.startupState.value.isLoading)
+        root.onStartupIntent(StartupIntent.Retry)
+        root.onStartupIntent(StartupIntent.Retry)
+        assertEquals(2, attempts)
+        assertEquals(true, root.startupState.value.isLoading)
+        assertEquals(SessionRecoveryError.SERVICE_UNAVAILABLE, root.startupState.value.error)
+        gate.complete(SessionRecoveryResult.Ready)
+        assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance)
+        assertEquals(1, root.stack.value.items.size)
+    }
+
+    @Test
+    fun rejectedSessionOpensAuthInsteadOfRetryScreen() {
+        val root = createRoot(recovery = SessionRecoveryRepository { SessionRecoveryResult.SignInRequired })
+        assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+    }
+
+    @Test
+    fun destroyingRootCancelsStartupRequest() {
+        val lifecycle = LifecycleRegistry().also { it.onCreate() }
+        val gate = CompletableDeferred<SessionRecoveryResult>()
+        var finished = false
+        val root = createRoot(context = DefaultComponentContext(lifecycle), recovery = SessionRecoveryRepository {
+            try { gate.await() } finally { finished = true }
+        })
+        lifecycle.onDestroy()
+        gate.complete(SessionRecoveryResult.Ready)
+        kotlin.test.assertTrue(finished)
+        assertIs<AppRoot.Child.Loading>(root.stack.value.active.instance)
+    }
+
     @Test
     fun successfulLocalCleanupAllowsLogoutWhenRemoteRevocationFails() {
         val sessions = FakeSessionRepository(revoked = false)
@@ -121,10 +166,11 @@ class SharedCommonTest {
     }
 
     @Test
-    fun failedSessionRestoreOpensLogin() {
+    fun failedSessionRestoreShowsRetryableError() {
         val root = createRoot(FakeSessionRepository(failRefresh = true))
 
-        assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+        assertIs<AppRoot.Child.Loading>(root.stack.value.active.instance)
+        assertEquals(org.example.project.auth.domain.SessionRecoveryError.UNEXPECTED, root.startupState.value.error)
     }
 
     @Test
@@ -218,7 +264,9 @@ class SharedCommonTest {
         sessions: FakeSessionRepository = FakeSessionRepository(),
         registrationCreatesSession: Boolean = false,
         context: ComponentContext = DefaultComponentContext(LifecycleRegistry()),
+        recovery: SessionRecoveryRepository = org.example.project.auth.data.DefaultSessionRecoveryRepository(sessions),
     ) = AppRoot(
+        sessionRecoveryRepository = recovery,
         profileRepository = org.example.project.profile.domain.ProfileRepository {
             org.example.project.profile.domain.UserProfile("user", "Иван", "Петров", "user@example.com")
         },
