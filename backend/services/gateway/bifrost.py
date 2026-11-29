@@ -35,18 +35,19 @@ class BifrostClient:
         self,
         *,
         model: str,
-        system_prompt: str,
+        system_prompt: str | None,
         user_message: str,
     ) -> BifrostCompletion:
+        messages = []
+        if system_prompt:
+            messages.append({'role': 'system', 'content': system_prompt})
+        messages.append({'role': 'user', 'content': user_message})
         try:
             response = await self._client.post(
                 '/v1/chat/completions',
                 json={
                     'model': model,
-                    'messages': [
-                        {'role': 'system', 'content': system_prompt},
-                        {'role': 'user', 'content': user_message},
-                    ],
+                    'messages': messages,
                 },
             )
             response.raise_for_status()
