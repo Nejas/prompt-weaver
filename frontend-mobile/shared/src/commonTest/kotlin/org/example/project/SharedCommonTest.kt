@@ -266,6 +266,7 @@ class SharedCommonTest {
         context: ComponentContext = DefaultComponentContext(LifecycleRegistry()),
         recovery: SessionRecoveryRepository = org.example.project.auth.data.DefaultSessionRecoveryRepository(sessions),
     ) = AppRoot(
+        settingsRepository = testSettingsRepository(),
         sessionRecoveryRepository = recovery,
         profileRepository = org.example.project.profile.domain.ProfileRepository {
             org.example.project.profile.domain.UserProfile("user", "Иван", "Петров", "user@example.com")

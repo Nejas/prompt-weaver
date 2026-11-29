@@ -128,6 +128,7 @@ class ChatTemplateFlowTest {
     }
 
     private fun createRoot(generation: GenerationRepository? = null) = AppRoot(
+        settingsRepository = testSettingsRepository(),
         sessionRecoveryRepository = org.example.project.auth.domain.SessionRecoveryRepository { org.example.project.auth.domain.SessionRecoveryResult.Ready },
         profileRepository = org.example.project.profile.domain.ProfileRepository {
             org.example.project.profile.domain.UserProfile("user", "Иван", "Петров", "user@example.com")
