@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 import grpc
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from generated import prompt_pb2, prompt_pb2_grpc
 from generated import identity_pb2, identity_pb2_grpc
 from generated import rules_pb2, rules_pb2_grpc
@@ -82,9 +82,26 @@ class ComposeWithRulesBody(ComposeBody):
     rule_set_id: str = Field(min_length=1, max_length=128)
 
 
-class GenerateBody(ComposeBody):
+class GenerateBody(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
+    template_version_id: str | None = Field(default=None, min_length=1, max_length=128)
+    parameters: dict[str, str] = Field(default_factory=dict)
+    local_prompt: str | None = Field(default=None, min_length=1, max_length=12000)
     rule_set_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @model_validator(mode='after')
+    def validate_context(self):
+        if not self.message.strip():
+            raise ValueError('Message must not be blank')
+        if self.local_prompt is not None and not self.local_prompt.strip():
+            raise ValueError('Local prompt must not be blank')
+        if self.template_version_id is not None and not self.template_version_id.strip():
+            raise ValueError('Template version must not be blank')
+        if self.local_prompt is not None and self.template_version_id is not None:
+            raise ValueError('Local and server templates cannot be combined')
+        if self.template_version_id is None and (self.parameters or self.rule_set_id is not None):
+            raise ValueError('Parameters and rules require a server template')
+        return self
 
 
 class TokenBody(BaseModel):
@@ -250,16 +267,18 @@ async def generate(body: GenerateBody, request: Request, authorization: str = He
     if not generation_rate_limiter(request).allow(user.id):
         raise HTTPException(status_code=429, detail='Generation rate limit exceeded')
 
-    template = await prompt_call(
-        request.app.state.prompt.GetTemplate,
-        prompt_pb2.TemplateRequest(template_version_id=body.template_version_id),
-    )
-    prompt, resolved_rule_set_id = await compose_prompt(
-        template,
-        body.parameters,
-        request,
-        body.rule_set_id,
-    )
+    template_id = None
+    resolved_rule_set_id = None
+    prompt = body.local_prompt
+    if body.template_version_id is not None:
+        template = await prompt_call(
+            request.app.state.prompt.GetTemplate,
+            prompt_pb2.TemplateRequest(template_version_id=body.template_version_id),
+        )
+        template_id = template.id
+        prompt, resolved_rule_set_id = await compose_prompt(
+            template, body.parameters, request, body.rule_set_id,
+        )
     bifrost = getattr(request.app.state, 'bifrost', None)
     if bifrost is None:
         raise HTTPException(status_code=503, detail='Model gateway is unavailable')
@@ -272,7 +291,7 @@ async def generate(body: GenerateBody, request: Request, authorization: str = He
     except BifrostError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return {
-        'template_version_id': template.id,
+        'template_version_id': template_id,
         'rule_set_id': resolved_rule_set_id,
         'model': completion.model,
         'response': completion.content,
