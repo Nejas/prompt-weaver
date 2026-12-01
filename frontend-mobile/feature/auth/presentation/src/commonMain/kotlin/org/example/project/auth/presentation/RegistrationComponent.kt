@@ -71,7 +71,7 @@ class RegistrationComponent(
             } catch (error: AuthException.RegistrationSessionNotSaved) {
                 update { copy(isSubmitting = false, error = AuthUiMessage.RegistrationSessionNotSaved) }
             } catch (error: AuthException.Unavailable) {
-                update { copy(isSubmitting = false, error = AuthUiMessage.ServiceUnavailable) }
+                update { copy(isSubmitting = false, error = error.toUiMessage()) }
             } catch (error: AuthException) {
                 update { copy(isSubmitting = false, error = AuthUiMessage.RegistrationFailed) }
             } finally {

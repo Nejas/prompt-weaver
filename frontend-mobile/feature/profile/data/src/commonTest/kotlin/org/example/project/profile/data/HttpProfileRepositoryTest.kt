@@ -14,13 +14,13 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.*
 
 class HttpProfileRepositoryTest {
-    @Test fun connectionFailureIsUnavailable() = runTest {
+    @Test fun connectionFailureIsNotAssumedToBeOfflineOrServerError() = runTest {
         val client = client { throw kotlinx.io.IOException("offline") }
         try {
             val error = assertFailsWith<ProfileException> {
                 HttpProfileRepository(client, StandardTestDispatcher(testScheduler)) { "access" }.getProfile()
             }
-            assertEquals(ProfileException.Reason.UNAVAILABLE, error.reason)
+            assertEquals(ProfileException.Reason.CONNECTION, error.reason)
         } finally { client.close() }
     }
 

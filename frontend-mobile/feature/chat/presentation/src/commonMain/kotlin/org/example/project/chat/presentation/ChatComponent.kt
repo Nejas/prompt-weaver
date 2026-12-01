@@ -191,6 +191,10 @@ class ChatComponent(
                     GenerationException.Reason.INVALID_INPUT -> "Проверьте сообщение и параметры шаблона."
                     GenerationException.Reason.TEMPLATE_NOT_FOUND -> "Шаблон больше недоступен. Выберите другой."
                     GenerationException.Reason.RATE_LIMITED -> "Слишком много запросов. Повторите немного позже."
+                    GenerationException.Reason.OFFLINE -> "Нет подключения к интернету."
+                    GenerationException.Reason.TIMEOUT -> "Сервер не отвечает. Попробуйте позже."
+                    GenerationException.Reason.CONNECTION -> "Не удалось установить соединение. Повторите попытку."
+                    GenerationException.Reason.UNAVAILABLE -> "Ошибка сервера. Попробуйте позже."
                     else -> "Не удалось получить ответ. Повторите попытку."
                 }
                 mutableState.value = state.value.copy(generating = false, generationError = message, failedGeneration = request)

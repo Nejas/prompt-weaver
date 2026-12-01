@@ -23,7 +23,11 @@ class DefaultSessionRecoveryRepositoryTest {
         val cases = listOf(
             AuthException.Unauthorized() to SessionRecoveryResult.SignInRequired,
             AuthException.Unavailable() to SessionRecoveryResult.Failed(SessionRecoveryError.SERVICE_UNAVAILABLE),
+            AuthException.Unavailable(reason = AuthUnavailableReason.OFFLINE) to SessionRecoveryResult.Failed(SessionRecoveryError.OFFLINE),
+            AuthException.Unavailable(reason = AuthUnavailableReason.TIMEOUT) to SessionRecoveryResult.Failed(SessionRecoveryError.TIMEOUT),
+            AuthException.Unavailable(reason = AuthUnavailableReason.CONNECTION) to SessionRecoveryResult.Failed(SessionRecoveryError.CONNECTION),
             AuthException.LocalSessionNotCleared(IllegalStateException()) to SessionRecoveryResult.Failed(SessionRecoveryError.LOCAL_STORAGE),
+            AuthException.LocalSessionStorage(IllegalStateException()) to SessionRecoveryResult.Failed(SessionRecoveryError.LOCAL_STORAGE),
             IllegalStateException("private details") to SessionRecoveryResult.Failed(SessionRecoveryError.UNEXPECTED),
         )
         for ((error, expected) in cases) {

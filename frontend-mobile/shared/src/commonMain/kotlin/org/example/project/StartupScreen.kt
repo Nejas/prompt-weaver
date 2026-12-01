@@ -10,6 +10,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
 import org.example.project.auth.domain.SessionRecoveryError
 import org.example.project.ui.components.actions.CompliPrimaryButton
 import org.example.project.ui.components.feedback.CompliContentState
@@ -25,26 +29,32 @@ fun StartupScreen(state: StartupState, onIntent: (StartupIntent) -> Unit) {
         onRefresh = { onIntent(StartupIntent.Retry) },
         modifier = Modifier.fillMaxSize().background(CompliTheme.colors.background).safeDrawingPadding(),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             item {
                 CompliContentState(
                     state = if (state.error == null) CompliContentStateType.Empty else CompliContentStateType.Error,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
                     title = {
                         Text(when (state.error) {
                             null -> "Подключаемся…"
-                            SessionRecoveryError.SERVICE_UNAVAILABLE -> "Не удалось подключиться"
+                            SessionRecoveryError.OFFLINE -> "Нет подключения к интернету"
+                            SessionRecoveryError.TIMEOUT -> "Сервер не отвечает"
+                            SessionRecoveryError.CONNECTION -> "Не удалось подключиться"
+                            SessionRecoveryError.SERVICE_UNAVAILABLE -> "Ошибка сервера"
                             SessionRecoveryError.LOCAL_STORAGE -> "Не удалось открыть сессию"
                             SessionRecoveryError.UNEXPECTED -> "Не удалось запустить приложение"
-                        })
+                        }, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = CompliTheme.typography.titleMedium)
                     },
                     description = {
                         Text(when (state.error) {
                             null -> "Проверяем сохранённую сессию"
-                            SessionRecoveryError.SERVICE_UNAVAILABLE -> "Проверьте подключение к интернету и повторите попытку. Сервер также может быть временно недоступен."
+                            SessionRecoveryError.OFFLINE -> "Подключитесь к Wi-Fi или мобильной сети."
+                            SessionRecoveryError.TIMEOUT -> "Попробуйте ещё раз немного позже."
+                            SessionRecoveryError.CONNECTION -> "Не удалось установить соединение. Повторите попытку."
+                            SessionRecoveryError.SERVICE_UNAVAILABLE -> "Попробуйте ещё раз немного позже."
                             SessionRecoveryError.LOCAL_STORAGE -> "Не удалось обработать сохранённую сессию. Повторите попытку."
                             SessionRecoveryError.UNEXPECTED -> "Не удалось проверить сессию. Повторите попытку."
-                        })
+                        }, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = CompliTheme.typography.bodySmall)
                     },
                     action = if (state.error == null) null else {
                         {

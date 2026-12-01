@@ -14,9 +14,16 @@ class DefaultSessionRecoveryRepository(private val sessions: SessionRepository) 
         throw error
     } catch (_: AuthException.Unauthorized) {
         SessionRecoveryResult.SignInRequired
-    } catch (_: AuthException.Unavailable) {
-        SessionRecoveryResult.Failed(SessionRecoveryError.SERVICE_UNAVAILABLE)
+    } catch (error: AuthException.Unavailable) {
+        SessionRecoveryResult.Failed(when (error.reason) {
+            org.example.project.auth.domain.AuthUnavailableReason.OFFLINE -> SessionRecoveryError.OFFLINE
+            org.example.project.auth.domain.AuthUnavailableReason.TIMEOUT -> SessionRecoveryError.TIMEOUT
+            org.example.project.auth.domain.AuthUnavailableReason.CONNECTION -> SessionRecoveryError.CONNECTION
+            org.example.project.auth.domain.AuthUnavailableReason.SERVER -> SessionRecoveryError.SERVICE_UNAVAILABLE
+        })
     } catch (_: AuthException.LocalSessionNotCleared) {
+        SessionRecoveryResult.Failed(SessionRecoveryError.LOCAL_STORAGE)
+    } catch (_: AuthException.LocalSessionStorage) {
         SessionRecoveryResult.Failed(SessionRecoveryError.LOCAL_STORAGE)
     } catch (_: Exception) {
         SessionRecoveryResult.Failed(SessionRecoveryError.UNEXPECTED)
