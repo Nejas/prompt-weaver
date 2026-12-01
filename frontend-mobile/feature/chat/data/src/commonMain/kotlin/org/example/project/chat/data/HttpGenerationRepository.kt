@@ -1,5 +1,8 @@
 package org.example.project.chat.data
 
+import org.example.project.network.HttpStatusResult
+import org.example.project.network.NetworkErrorClassifier
+import org.example.project.network.NetworkFailure
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -15,11 +18,12 @@ import org.example.project.chat.domain.*
 class HttpGenerationRepository(
     private val client: HttpClient,
     private val ioDispatcher: CoroutineDispatcher,
+    private val errors: NetworkErrorClassifier = NetworkErrorClassifier(),
     private val accessToken: suspend () -> String?,
 ) : GenerationRepository {
     override suspend fun generate(request: GenerationRequest): GenerationResult = withContext(ioDispatcher) {
+        val token = accessToken() ?: throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
         try {
-            val token = accessToken() ?: throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
             val response = client.post("api/v1/prompts/generate") {
                 bearerAuth(token)
                 contentType(ContentType.Application.Json)
@@ -31,15 +35,18 @@ class HttpGenerationRepository(
                     localPrompt = request.context?.localPrompt,
                 ))
             }
-            val reason = when (response.status.value) {
-                401, 403 -> GenerationException.Reason.UNAUTHORIZED
-                400, 422 -> GenerationException.Reason.INVALID_INPUT
-                404 -> GenerationException.Reason.TEMPLATE_NOT_FOUND
-                429 -> GenerationException.Reason.RATE_LIMITED
-                in 500..599 -> GenerationException.Reason.UNAVAILABLE
-                else -> if (response.status.isSuccess()) null else GenerationException.Reason.UNEXPECTED
+            when (val result = errors.classifyStatus(response.status.value)) {
+                is HttpStatusResult.Success -> Unit
+                is HttpStatusResult.ClientError -> throw GenerationException(when (result.code) {
+                    401, 403 -> GenerationException.Reason.UNAUTHORIZED
+                    400, 422 -> GenerationException.Reason.INVALID_INPUT
+                    404 -> GenerationException.Reason.TEMPLATE_NOT_FOUND
+                    429 -> GenerationException.Reason.RATE_LIMITED
+                    else -> GenerationException.Reason.UNEXPECTED
+                })
+                is HttpStatusResult.ServerError -> throw GenerationException(GenerationException.Reason.UNAVAILABLE)
+                is HttpStatusResult.UnexpectedStatus -> throw GenerationException(GenerationException.Reason.UNEXPECTED)
             }
-            if (reason != null) throw GenerationException(reason)
             val result = response.body<GenerateResponseDto>()
             if (result.response.isBlank() || result.model.isBlank()) {
                 throw GenerationException(GenerationException.Reason.UNEXPECTED)
@@ -49,12 +56,9 @@ class HttpGenerationRepository(
             throw error
         } catch (error: GenerationException) {
             throw error
-        } catch (_: kotlinx.io.IOException) {
-            throw GenerationException(GenerationException.Reason.UNAVAILABLE)
-        } catch (_: io.ktor.client.plugins.HttpRequestTimeoutException) {
-            throw GenerationException(GenerationException.Reason.UNAVAILABLE)
-        } catch (_: Exception) {
-            throw GenerationException(GenerationException.Reason.UNEXPECTED)
+        } catch (error: Exception) {
+            val failure = errors.classify(error)
+            throw GenerationException(failure.toGenerationReason())
         }
     }
 }
@@ -69,3 +73,11 @@ internal data class GenerateRequestDto(
 
 @Serializable
 internal data class GenerateResponseDto(val response: String, val model: String)
+
+private fun NetworkFailure.toGenerationReason(): GenerationException.Reason = when (kind) {
+    NetworkFailure.Kind.OFFLINE -> GenerationException.Reason.OFFLINE
+    NetworkFailure.Kind.TIMEOUT -> GenerationException.Reason.TIMEOUT
+    NetworkFailure.Kind.CONNECTION -> GenerationException.Reason.CONNECTION
+    NetworkFailure.Kind.SERVER -> GenerationException.Reason.UNAVAILABLE
+    else -> GenerationException.Reason.UNEXPECTED
+}

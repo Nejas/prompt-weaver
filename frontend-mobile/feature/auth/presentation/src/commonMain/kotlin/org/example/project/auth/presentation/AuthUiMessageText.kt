@@ -17,6 +17,9 @@ import org.example.project.auth.presentation.generated.resources.auth_error_regi
 import org.example.project.auth.presentation.generated.resources.auth_error_service_unavailable
 import org.example.project.auth.presentation.generated.resources.auth_notice_logout_not_confirmed
 import org.jetbrains.compose.resources.stringResource
+import org.example.project.auth.presentation.generated.resources.auth_error_offline
+import org.example.project.auth.presentation.generated.resources.auth_error_timeout
+import org.example.project.auth.presentation.generated.resources.auth_error_connection
 
 @Composable
 fun AuthUiMessage.asText(): String = stringResource(
@@ -24,6 +27,9 @@ fun AuthUiMessage.asText(): String = stringResource(
         AuthUiMessage.EmptyCredentials -> Res.string.auth_error_empty_credentials
         AuthUiMessage.InvalidCredentials -> Res.string.auth_error_invalid_credentials
         AuthUiMessage.ServiceUnavailable -> Res.string.auth_error_service_unavailable
+        AuthUiMessage.Offline -> Res.string.auth_error_offline
+        AuthUiMessage.Timeout -> Res.string.auth_error_timeout
+        AuthUiMessage.ConnectionFailed -> Res.string.auth_error_connection
         AuthUiMessage.LoginFailed -> Res.string.auth_error_login_failed
         AuthUiMessage.FirstNameRequired -> Res.string.auth_error_first_name_required
         AuthUiMessage.LastNameRequired -> Res.string.auth_error_last_name_required

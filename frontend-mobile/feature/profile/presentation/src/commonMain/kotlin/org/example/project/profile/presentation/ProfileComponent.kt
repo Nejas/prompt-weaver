@@ -48,7 +48,10 @@ class ProfileComponent(
             } catch (error: Exception) {
                 val message = when ((error as? ProfileException)?.reason) {
                     ProfileException.Reason.UNAUTHORIZED -> "Сессия истекла. Выйдите из аккаунта и войдите снова."
-                    ProfileException.Reason.UNAVAILABLE -> "Не удалось загрузить профиль. Проверьте соединение и повторите попытку."
+                    ProfileException.Reason.UNAVAILABLE -> "Ошибка сервера. Попробуйте позже."
+                    ProfileException.Reason.OFFLINE -> "Нет подключения к интернету."
+                    ProfileException.Reason.TIMEOUT -> "Сервер не отвечает. Попробуйте позже."
+                    ProfileException.Reason.CONNECTION -> "Не удалось установить соединение. Повторите попытку."
                     else -> "Не удалось загрузить данные профиля. Повторите попытку."
                 }
                 mutableState.value = state.value.copy(isLoading = false, error = message)

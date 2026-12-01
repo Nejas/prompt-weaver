@@ -36,4 +36,7 @@
     <string name="auth_error_registration_failed">Не удалось зарегистрироваться</string>
     <string name="auth_notice_logout_not_confirmed">Сессия удалена с устройства, но отзыв на сервере не подтверждён</string>
     <string name="auth_error_logout_failed">Не удалось удалить сессию. Попробуйте ещё раз</string>
+    <string name="auth_error_offline">Нет подключения к интернету</string>
+    <string name="auth_error_timeout">Сервер не отвечает. Попробуйте позже</string>
+    <string name="auth_error_connection">Не удалось установить соединение. Повторите попытку</string>
 </resources>

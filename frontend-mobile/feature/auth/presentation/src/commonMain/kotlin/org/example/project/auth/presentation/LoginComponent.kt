@@ -63,7 +63,7 @@ class LoginComponent(
                 onLoggedIn()
             } catch (error: CancellationException) { throw error }
             catch (_: AuthException.Unauthorized) { fail(AuthUiMessage.InvalidCredentials) }
-            catch (_: AuthException.Unavailable) { fail(AuthUiMessage.ServiceUnavailable) }
+            catch (error: AuthException.Unavailable) { fail(error.toUiMessage()) }
             catch (_: Exception) { fail(AuthUiMessage.LoginFailed) }
         }
     }
