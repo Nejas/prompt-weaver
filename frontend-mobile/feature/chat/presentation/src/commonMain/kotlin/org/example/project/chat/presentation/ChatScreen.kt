@@ -36,6 +36,8 @@ import org.example.project.ui.components.actions.CompliTextButton
 import org.example.project.ui.components.containers.CompliConfirmationDialog
 import org.example.project.ui.components.containers.CompliSurface
 import org.example.project.ui.theme.CompliTheme
+import org.example.project.ui.components.icons.CompliIcon
+import org.example.project.ui.components.icons.CompliIconType
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -95,11 +97,11 @@ private fun ChatHeader(model: String?, onIntent: (ChatIntent) -> Unit, modifier:
         CompliIconButton(
             { onIntent(ChatIntent.OpenSettings) }, stringResource(Res.string.chat_settings),
             colors = CompliButtonDefaults.textColors(), size = 48.dp,
-        ) { Text("⚙", color = CompliTheme.colors.onSurfaceVariant) }
+        ) { CompliIcon(CompliIconType.Settings, contentDescription = null, tint = CompliTheme.colors.onSurfaceVariant) }
         CompliIconButton(
             { onIntent(ChatIntent.OpenProfile) }, stringResource(Res.string.chat_profile),
             colors = CompliButtonDefaults.textColors(), size = 48.dp,
-        ) { Text("♙", color = CompliTheme.colors.onSurfaceVariant) }
+        ) { CompliIcon(CompliIconType.Profile, contentDescription = null, tint = CompliTheme.colors.onSurfaceVariant) }
     }
 }
 
@@ -230,9 +232,8 @@ private fun Composer(
                     enabled = sendingEnabled && draft.isNotBlank(),
                     colors = CompliButtonDefaults.primaryColors(),
                     shape = RoundedCornerShape(CompliTheme.radii.small),
-                    size = 40.dp,
                 ) {
-                    Text("↑", color = CompliTheme.colors.onPrimary, style = CompliTheme.typography.titleMedium)
+                    CompliIcon(CompliIconType.Send, contentDescription = null)
                 }
             }
         }

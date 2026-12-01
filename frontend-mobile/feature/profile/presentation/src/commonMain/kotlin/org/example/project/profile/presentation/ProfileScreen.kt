@@ -14,6 +14,8 @@ import org.example.project.profile.presentation.generated.resources.*
 import org.example.project.ui.components.actions.*
 import org.example.project.ui.components.containers.CompliSurface
 import org.example.project.ui.theme.CompliTheme
+import org.example.project.ui.components.icons.CompliIcon
+import org.example.project.ui.components.icons.CompliIconType
 import org.example.project.ui.components.feedback.CompliContentState
 import org.example.project.ui.components.feedback.CompliContentStateType
 import org.jetbrains.compose.resources.stringResource
@@ -36,9 +38,8 @@ fun ProfileScreenContent(state: ProfileState, onIntent: (ProfileIntent) -> Unit)
                 onClick = { onIntent(ProfileIntent.Back) },
                 contentDescription = stringResource(Res.string.profile_back),
                 colors = CompliButtonDefaults.textColors(),
-                size = 36.dp
             ) {
-                Text("‹", style = CompliTheme.typography.titleLarge)
+                CompliIcon(CompliIconType.Back, contentDescription = null)
             }
             Spacer(Modifier.width(16.dp))
             Text(stringResource(Res.string.profile_title), style = CompliTheme.typography.titleLarge)

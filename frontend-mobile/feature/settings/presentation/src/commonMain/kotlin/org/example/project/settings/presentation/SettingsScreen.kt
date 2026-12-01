@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.example.project.settings.domain.AppTheme
@@ -21,6 +22,8 @@ import org.example.project.ui.components.actions.CompliTextButton
 import org.example.project.ui.components.containers.CompliSurface
 import org.example.project.ui.components.inputs.CompliSwitchRow
 import org.example.project.ui.theme.CompliTheme
+import org.example.project.ui.components.icons.CompliIcon
+import org.example.project.ui.components.icons.CompliIconType
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -36,14 +39,13 @@ fun SettingsScreenContent(snapshot: SettingsSnapshot, onIntent: (SettingsIntent)
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             CompliIconButton(
                 onClick = { onIntent(SettingsIntent.Back) },
                 contentDescription = stringResource(Res.string.settings_back),
                 colors = CompliButtonDefaults.textColors(),
-                size = 40.dp
             ) {
-                Text("‹", style = CompliTheme.typography.titleLarge)
+                CompliIcon(CompliIconType.Back, contentDescription = null)
             }
             Spacer(Modifier.width(12.dp))
             Text(stringResource(Res.string.settings_title), style = CompliTheme.typography.titleLarge)
