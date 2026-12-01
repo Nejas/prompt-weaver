@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -158,9 +157,7 @@ private fun CompliSelectionControl(
                     Icon(
                         painter = painterResource(Res.drawable.ic_check),
                         contentDescription = null,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .graphicsLayer { translationX = -1f },
+                        modifier = Modifier.size(CompliTheme.iconSizes.small),
                     )
                 }
             }

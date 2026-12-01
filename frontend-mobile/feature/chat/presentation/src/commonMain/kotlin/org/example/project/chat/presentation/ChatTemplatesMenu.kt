@@ -25,6 +25,8 @@ import org.example.project.ui.components.actions.CompliButtonDefaults
 import org.example.project.ui.components.actions.CompliIconButton
 import org.example.project.ui.components.actions.CompliTextButton
 import org.example.project.ui.theme.CompliTheme
+import org.example.project.ui.components.icons.CompliIcon
+import org.example.project.ui.components.icons.CompliIconType
 
 @Composable
 internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -47,7 +49,7 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                     onClick = { onIntent(ChatIntent.ClearTemplateInstruction) },
                     contentDescription = "Убрать шаблон",
                     colors = CompliButtonDefaults.textColors(), size = 48.dp,
-                ) { Text("×") }
+                ) { CompliIcon(CompliIconType.Close, contentDescription = null) }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +83,7 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                 modifier = Modifier.padding(end = CompliTheme.spacing.small),
                 colors = CompliButtonDefaults.textColors(),
                 size = 48.dp,
-            ) { Text("+", style = CompliTheme.typography.titleLarge) }
+            ) { CompliIcon(CompliIconType.Add, contentDescription = null) }
         }
         state.templatesError?.let { error ->
             Row(
@@ -93,7 +95,7 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                     onClick = { onIntent(ChatIntent.RetryTemplates) },
                     contentDescription = "Повторить загрузку шаблонов",
                     colors = CompliButtonDefaults.textColors(), size = 48.dp,
-                ) { Text("↻") }
+                ) { CompliIcon(CompliIconType.Refresh, contentDescription = null) }
             }
         }
         state.selectedCategory?.let { categoryName ->
@@ -127,7 +129,7 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                         contentDescription = if (state.selectedTemplate.isLocal) "Применить инструкцию" else "Открыть выбранный шаблон",
                         modifier = Modifier.padding(end = CompliTheme.spacing.small),
                         colors = CompliButtonDefaults.primaryColors(), size = 48.dp,
-                    ) { Text("→") }
+                    ) { CompliIcon(CompliIconType.Forward, contentDescription = null) }
                 }
             }
         }

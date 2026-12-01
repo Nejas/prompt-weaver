@@ -1,5 +1,20 @@
 # Third-Party Notices
 
+## Google Material Symbols
+
+The action icons (`ic_add`, `ic_arrow_forward`, `ic_arrow_left`,
+`ic_arrow_upward`, `ic_check`, `ic_close`, `ic_person`, `ic_refresh`,
+and `ic_settings`) are Material Symbols Outlined from Google's
+[Material Design Icons repository](https://github.com/google/material-design-icons/tree/master/symbols/android).
+Source files: `<symbol>/materialsymbolsoutlined/<symbol>_24px.xml`;
+`ic_arrow_left` uses `arrow_back`. Retrieved on 2026-12-01.
+
+Copyright Google LLC. Licensed under the Apache License, Version 2.0;
+see [MATERIAL-SYMBOLS-LICENSE.txt](MATERIAL-SYMBOLS-LICENSE.txt).
+Changes: removed Android theme tint references and replaced the Android
+white color resource with a literal color for Compose Multiplatform.
+Paths and directional auto-mirroring are preserved.
+
 ## Gravity UI Icons
 
 Selected icons are derived from [Gravity UI Icons](https://github.com/gravity-ui/icons).
