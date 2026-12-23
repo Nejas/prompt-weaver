@@ -85,7 +85,12 @@ class RegistrationComponent(
         current.lastName.isBlank() -> AuthUiMessage.LastNameRequired
         current.email.isBlank() || !current.email.contains('@') -> AuthUiMessage.InvalidEmail
         current.password.length < 8 -> AuthUiMessage.PasswordTooShort
+        current.password.length > MAX_PASSWORD_LENGTH -> AuthUiMessage.PasswordTooLong
         else -> null
+    }
+
+    private companion object {
+        const val MAX_PASSWORD_LENGTH = 256
     }
 
     private fun update(transform: RegistrationState.() -> RegistrationState) {

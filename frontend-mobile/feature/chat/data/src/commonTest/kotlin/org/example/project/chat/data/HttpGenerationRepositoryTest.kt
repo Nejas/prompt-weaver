@@ -98,10 +98,13 @@ class HttpGenerationRepositoryTest {
     fun mapsHttpFailuresWithoutExposingServerDetails() = runBlocking {
         val cases = mapOf(
             401 to GenerationException.Reason.UNAUTHORIZED,
+            403 to GenerationException.Reason.FORBIDDEN,
             422 to GenerationException.Reason.INVALID_INPUT,
             404 to GenerationException.Reason.TEMPLATE_NOT_FOUND,
             429 to GenerationException.Reason.RATE_LIMITED,
-            503 to GenerationException.Reason.UNAVAILABLE,
+            503 to GenerationException.Reason.MODEL_BUSY,
+            504 to GenerationException.Reason.TIMEOUT,
+            500 to GenerationException.Reason.UNAVAILABLE,
         )
         for ((status, expected) in cases) {
             val client = client { respond("private server details", HttpStatusCode.fromValue(status)) }
@@ -136,6 +139,53 @@ class HttpGenerationRepositoryTest {
                     assertFailsWith<GenerationException> { HttpGenerationRepository(client, Dispatchers.Unconfined) { "access" }.generate(request) }.reason)
             } finally { client.close() }
         }
+    }
+
+    @Test
+    fun retriesOnceAfter401WithRefreshedToken() = runBlocking {
+        val seenTokens = mutableListOf<String?>()
+        val refreshedFor = mutableListOf<String>()
+        val client = client { outgoing ->
+            val auth = outgoing.headers[HttpHeaders.Authorization]
+            seenTokens += auth
+            if (auth == "Bearer stale-token") {
+                respond("", HttpStatusCode.Unauthorized)
+            } else {
+                respond("""{"response":"Answer","model":"server-model"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        try {
+            val repository = HttpGenerationRepository(
+                client = client,
+                ioDispatcher = Dispatchers.Unconfined,
+                refreshAccessToken = { failed ->
+                    refreshedFor += failed
+                    "fresh-token"
+                },
+                accessToken = { "stale-token" },
+            )
+            assertEquals(GenerationResult("Answer", "server-model"), repository.generate(request))
+            assertEquals(listOf("stale-token"), refreshedFor)
+            assertEquals(listOf<String?>("Bearer stale-token", "Bearer fresh-token"), seenTokens)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun invalidatesSessionWhenRetriedRequestStillReturns401() = runBlocking {
+        var invalidated = 0
+        val client = client { respond("", HttpStatusCode.Unauthorized) }
+        try {
+            val repository = HttpGenerationRepository(
+                client = client,
+                ioDispatcher = Dispatchers.Unconfined,
+                refreshAccessToken = { "fresh-token" },
+                onSessionInvalidated = { invalidated++ },
+                accessToken = { "stale-token" },
+            )
+            val error = assertFailsWith<GenerationException> { repository.generate(request) }
+            assertEquals(GenerationException.Reason.UNAUTHORIZED, error.reason)
+            assertEquals(1, invalidated)
+        } finally { client.close() }
     }
 
     private fun client(handler: MockRequestHandler) = HttpClient(MockEngine(handler)) {

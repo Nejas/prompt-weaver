@@ -1,6 +1,8 @@
 package org.example.project.network
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.HttpTimeout
@@ -11,7 +13,14 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
-fun createHttpClient(config: GatewayConfig): HttpClient = HttpClient {
+fun createHttpClient(config: GatewayConfig): HttpClient =
+    HttpClient { configureGatewayClient(config) }.attachLogging(config)
+
+internal fun createHttpClient(config: GatewayConfig, engine: HttpClientEngine): HttpClient =
+    HttpClient(engine) { configureGatewayClient(config) }.attachLogging(config)
+
+private fun HttpClientConfig<*>.configureGatewayClient(config: GatewayConfig) {
+    followRedirects = false
     defaultRequest { url(config.baseUrl) }
     install(HttpTimeout) {
         connectTimeoutMillis = 5_000
@@ -22,8 +31,11 @@ fun createHttpClient(config: GatewayConfig): HttpClient = HttpClient {
         json(Json { ignoreUnknownKeys = true })
     }
     install(HttpSend)
-}.also { client ->
-    client.plugin(HttpSend).intercept { request ->
+}
+
+private fun HttpClient.attachLogging(config: GatewayConfig): HttpClient = apply {
+    if (!config.enableDebugLogging) return@apply
+    plugin(HttpSend).intercept { request ->
         val path = safeLogPath(request.url.build())
         NetworkLog.debug("→ ${request.method.value} $path")
         try {

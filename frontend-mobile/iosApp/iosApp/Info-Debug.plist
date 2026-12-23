@@ -4,6 +4,10 @@
 <dict>
     <key>GatewayBaseUrl</key>
     <string>$(GATEWAY_BASE_URL)</string>
+    <key>AllowCleartextGateway</key>
+    <true/>
+    <key>EnableNetworkDebugLogging</key>
+    <true/>
     <key>CADisableMinimumFrameDurationOnPhone</key>
     <true/>
     <key>NSAppTransportSecurity</key>

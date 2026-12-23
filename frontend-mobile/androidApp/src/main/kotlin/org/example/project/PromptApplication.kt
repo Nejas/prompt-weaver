@@ -9,6 +9,15 @@ class PromptApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val networkStatus = AndroidNetworkStatus(this)
-        dependencies = initializeDependencies(BuildConfig.GATEWAY_BASE_URL, AndroidTokenStore(this), AndroidLocalChatTemplateStore(this), AndroidSettingsStore(this), AndroidChatHistoryStore(this), networkStatus::isOffline)
+        dependencies = initializeDependencies(
+            gatewayBaseUrl = BuildConfig.GATEWAY_BASE_URL,
+            tokenStore = AndroidTokenStore(this),
+            localTemplates = AndroidLocalChatTemplateStore(this),
+            settingsStore = AndroidSettingsStore(this),
+            historyStore = AndroidChatHistoryStore(this),
+            isOffline = networkStatus::isOffline,
+            allowCleartext = BuildConfig.DEBUG,
+            enableDebugLogging = BuildConfig.DEBUG,
+        )
     }
 }

@@ -12,6 +12,7 @@ import org.example.project.auth.presentation.generated.resources.auth_error_last
 import org.example.project.auth.presentation.generated.resources.auth_error_login_failed
 import org.example.project.auth.presentation.generated.resources.auth_error_logout_failed
 import org.example.project.auth.presentation.generated.resources.auth_error_password_too_short
+import org.example.project.auth.presentation.generated.resources.auth_error_password_too_long
 import org.example.project.auth.presentation.generated.resources.auth_error_registration_failed
 import org.example.project.auth.presentation.generated.resources.auth_error_registration_session_not_saved
 import org.example.project.auth.presentation.generated.resources.auth_error_service_unavailable
@@ -35,6 +36,7 @@ fun AuthUiMessage.asText(): String = stringResource(
         AuthUiMessage.LastNameRequired -> Res.string.auth_error_last_name_required
         AuthUiMessage.InvalidEmail -> Res.string.auth_error_invalid_email
         AuthUiMessage.PasswordTooShort -> Res.string.auth_error_password_too_short
+        AuthUiMessage.PasswordTooLong -> Res.string.auth_error_password_too_long
         AuthUiMessage.InvalidRegistration -> Res.string.auth_error_invalid_registration
         AuthUiMessage.EmailAlreadyRegistered -> Res.string.auth_error_email_registered
         AuthUiMessage.RegistrationSessionNotSaved -> Res.string.auth_error_registration_session_not_saved

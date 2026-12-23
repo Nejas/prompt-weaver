@@ -8,9 +8,20 @@ import org.example.project.di.createAppComponent
 import platform.Foundation.NSBundle
 
 private val rootComponent by lazy {
-    val gatewayUrl = NSBundle.mainBundle.objectForInfoDictionaryKey("GatewayBaseUrl") as? String
+    val bundle = NSBundle.mainBundle
+    val gatewayUrl = bundle.objectForInfoDictionaryKey("GatewayBaseUrl") as? String
         ?: error("GatewayBaseUrl is not configured")
-    val dependencies = initializeDependencies(gatewayUrl, IosTokenStore(), IosLocalChatTemplateStore(), IosSettingsStore(), IosChatHistoryStore())
+    val allowCleartext = (bundle.objectForInfoDictionaryKey("AllowCleartextGateway") as? Boolean) == true
+    val enableDebugLogging = (bundle.objectForInfoDictionaryKey("EnableNetworkDebugLogging") as? Boolean) == true
+    val dependencies = initializeDependencies(
+        gatewayBaseUrl = gatewayUrl,
+        tokenStore = IosTokenStore(),
+        localTemplates = IosLocalChatTemplateStore(),
+        settingsStore = IosSettingsStore(),
+        historyStore = IosChatHistoryStore(),
+        allowCleartext = allowCleartext,
+        enableDebugLogging = enableDebugLogging,
+    )
     createAppComponent(dependencies, DefaultComponentContext(ApplicationLifecycle()))
 }
 

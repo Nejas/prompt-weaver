@@ -11,10 +11,15 @@ internal class TokenDto(
     @SerialName("expires_in") val expiresIn: Int,
     @SerialName("token_type") val tokenType: String,
 ) {
-    fun toDomain(): SessionTokens {
+    fun toDomain(nowEpochMillis: Long): SessionTokens {
         require(tokenType.equals("bearer", ignoreCase = true)) { "Unsupported token type" }
-        require(accessToken.isNotBlank() && refreshToken.isNotBlank() && expiresIn >= 0) { "Invalid token pair" }
-        return SessionTokens(accessToken, refreshToken, expiresIn)
+        require(
+            accessToken.isNotBlank() &&
+                refreshToken.isNotBlank() &&
+                expiresIn in 1..SessionTokens.MAX_EXPIRES_IN_SECONDS,
+        ) { "Invalid token pair" }
+        val expiresAt = nowEpochMillis + expiresIn.toLong() * 1_000L
+        return SessionTokens(accessToken, refreshToken, expiresIn, expiresAt)
     }
 }
 

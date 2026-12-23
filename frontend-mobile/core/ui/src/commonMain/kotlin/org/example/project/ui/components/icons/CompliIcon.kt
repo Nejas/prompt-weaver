@@ -12,6 +12,8 @@ import org.example.project.ui.generated.resources.ic_arrow_forward
 import org.example.project.ui.generated.resources.ic_arrow_left
 import org.example.project.ui.generated.resources.ic_arrow_upward
 import org.example.project.ui.generated.resources.ic_close
+import org.example.project.ui.generated.resources.ic_check
+import org.example.project.ui.generated.resources.ic_content_copy
 import org.example.project.ui.generated.resources.ic_person
 import org.example.project.ui.generated.resources.ic_refresh
 import org.example.project.ui.generated.resources.ic_settings
@@ -29,6 +31,8 @@ enum class CompliIconType(internal val resource: DrawableResource) {
     Close(Res.drawable.ic_close),
     Forward(Res.drawable.ic_arrow_forward),
     Send(Res.drawable.ic_arrow_upward),
+    Copy(Res.drawable.ic_content_copy),
+    Check(Res.drawable.ic_check),
 }
 
 /** Pass null when the enclosing control already describes the action. */

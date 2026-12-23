@@ -54,6 +54,13 @@ class LoginComponentTest {
 
         assertEquals(true, registerOpened)
     }
+
+    @Test fun stateToStringMasksPassword() {
+        val login = LoginState(email = "user@example.com", password = "super-secret-password")
+        val reg = RegistrationState(email = "user@example.com", password = "super-secret-password")
+        assertFalse("super-secret-password" in login.toString())
+        assertFalse("super-secret-password" in reg.toString())
+    }
 }
 
 private class FakeSessions : SessionRepository {

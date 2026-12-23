@@ -45,6 +45,21 @@ class RegistrationComponentTest {
         assertEquals(AuthUiMessage.EmailAlreadyRegistered, component.state.value.error)
     }
 
+    @Test
+    fun `rejects passwords longer than 256 characters before request`() = runTest {
+        val repository = FakeAuthRepository()
+        val component = component(repository)
+
+        component.onIntent(RegistrationIntent.UpdateFirstName("Ada"))
+        component.onIntent(RegistrationIntent.UpdateLastName("Lovelace"))
+        component.onIntent(RegistrationIntent.UpdateEmail("ada@example.test"))
+        component.onIntent(RegistrationIntent.UpdatePassword("a".repeat(257)))
+        component.onIntent(RegistrationIntent.Submit)
+
+        assertEquals(AuthUiMessage.PasswordTooLong, component.state.value.error)
+        assertFalse(repository.wasCalled)
+    }
+
     private fun component(
         repository: AuthRepository,
         dispatcher: TestDispatcher = StandardTestDispatcher(),

@@ -135,6 +135,8 @@ fun CompliButton(
     border: BorderStroke? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val containerColor = if (enabled) colors.containerColor else colors.disabledContainerColor
@@ -151,6 +153,8 @@ fun CompliButton(
         color = containerColor,
         contentColor = contentColor,
         border = border,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
     ) {
         Box(
             modifier = Modifier

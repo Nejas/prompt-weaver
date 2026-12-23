@@ -4,6 +4,7 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 import grpc
 from fastapi import FastAPI, HTTPException, Request
+from prometheus_fastapi_instrumentator import Instrumentator, metrics
 from pydantic import BaseModel, Field, model_validator
 from generated import prompt_pb2, prompt_pb2_grpc
 from generated import identity_pb2, identity_pb2_grpc
@@ -46,7 +47,7 @@ async def lifespan(app: FastAPI):
     app.state.rules = rules_pb2_grpc.RulesServiceStub(rules_channel)
     app.state.bifrost = BifrostClient(
         os.getenv('BIFROST_URL', 'http://localhost:8080'),
-        float(os.getenv('BIFROST_TIMEOUT_SECONDS', '30')),
+        float(os.getenv('BIFROST_TIMEOUT_SECONDS', '130')),
     )
     app.state.generation_model = os.getenv('BIFROST_MODEL', 'gemini/gemini-3.6-flash')
     app.state.generation_rate_limiter = GenerationRateLimiter(
@@ -61,6 +62,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+if os.getenv('GATEWAY_METRICS_ENABLED') == 'true':
+    instrumentator = Instrumentator(excluded_handlers=['^/metrics$'])
+    instrumentator.add(metrics.requests())
+    instrumentator.add(metrics.latency(
+        should_include_status=False,
+        buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 45, 60, 90, 120, 150),
+    ))
+    instrumentator.instrument(app).expose(app, include_in_schema=False)
 
 
 class ComposeBody(BaseModel):

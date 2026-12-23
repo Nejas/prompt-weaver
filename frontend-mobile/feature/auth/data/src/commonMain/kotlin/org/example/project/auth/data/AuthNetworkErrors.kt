@@ -45,3 +45,15 @@ internal fun NetworkErrorClassifier.checkSessionStatus(code: Int) {
         is HttpStatusResult.UnexpectedStatus -> throw status.toNetworkFailure().toAuthException()
     }
 }
+
+internal fun NetworkErrorClassifier.checkRefreshStatus(code: Int) {
+    when (val status = classifyStatus(code)) {
+        is HttpStatusResult.Success -> Unit
+        is HttpStatusResult.ClientError -> throw when (status.code) {
+            400, 401, 403 -> AuthException.Unauthorized()
+            else -> status.toNetworkFailure().toAuthException()
+        }
+        is HttpStatusResult.ServerError -> throw status.toNetworkFailure().toAuthException()
+        is HttpStatusResult.UnexpectedStatus -> throw status.toNetworkFailure().toAuthException()
+    }
+}

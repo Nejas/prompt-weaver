@@ -13,7 +13,8 @@
     <string name="chat_disclaimer">ИИ может ошибаться. Проверяйте важное.</string>
     <string name="chat_history">История чатов</string>
     <string name="chat_profile">Профиль</string>
-    <string name="chat_copy">Копировать ответ</string>
+    <string name="chat_copy">Копировать сообщение</string>
+    <string name="chat_copied">Скопировано</string>
     <string name="chat_retry">Повторить ответ</string>
     <string name="chat_like">Хороший ответ</string>
     <string name="chat_attach">Прикрепить файл</string>

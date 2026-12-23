@@ -1,6 +1,10 @@
 {
   "providers": {
     "gemini": {
+      "network_config": {
+        "default_request_timeout_in_seconds": 60,
+        "max_retries": 0
+      },
       "keys": [
         {
           "name": "gemini-primary",

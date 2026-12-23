@@ -8,6 +8,9 @@ import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.essenty.statekeeper.StateKeeperDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.builtins.serializer
 import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.RegisteredUser
@@ -79,8 +82,24 @@ class SharedCommonTest {
         val root = createRoot(sessions)
         assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component.onIntent(ChatIntent.OpenProfile)
         assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance).component.onIntent(ProfileIntent.Logout)
+        val auth = assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+        val login = assertIs<AuthFlowState.Login>(auth.component.state.value).component
+        assertEquals(org.example.project.auth.presentation.AuthUiMessage.LogoutNotConfirmed, login.state.value.notice)
+        assertEquals(null, sessions.tokens)
+    }
+
+    @Test
+    fun startupResetSessionClearsBrokenSessionAndOpensAuth() {
+        val sessions = FakeSessionRepository(failRefresh = true)
+        val root = createRoot(sessions)
+        assertIs<AppRoot.Child.Loading>(root.stack.value.active.instance)
+        assertEquals(SessionRecoveryError.UNEXPECTED, root.startupState.value.error)
+
+        root.onStartupIntent(StartupIntent.ResetSession)
+
         assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
         assertEquals(null, sessions.tokens)
+        assertEquals(1, sessions.invalidations)
     }
 
     @Test
@@ -249,6 +268,21 @@ class SharedCommonTest {
         assertEquals(null, sessions.tokens)
     }
 
+    @Test
+    fun sessionExpirationRedirectsAuthenticatedUserToAuth() {
+        val expired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val root = createRoot(sessionExpired = expired)
+        val chat = assertIs<AppRoot.Child.Chat>(root.stack.value.active.instance).component
+        chat.onIntent(ChatIntent.OpenProfile)
+        assertIs<AppRoot.Child.Profile>(root.stack.value.active.instance)
+
+        expired.tryEmit(Unit)
+
+        val auth = assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance)
+        assertIs<AuthFlowState.Login>(auth.component.state.value)
+        assertEquals(1, root.stack.value.items.size)
+    }
+
     private fun register(root: AppRoot) {
         val auth = assertIs<AppRoot.Child.Auth>(root.stack.value.active.instance).component
         assertIs<AuthFlowState.Login>(auth.state.value).component.onIntent(LoginIntent.Register)
@@ -265,6 +299,7 @@ class SharedCommonTest {
         registrationCreatesSession: Boolean = false,
         context: ComponentContext = DefaultComponentContext(LifecycleRegistry()),
         recovery: SessionRecoveryRepository = org.example.project.auth.data.DefaultSessionRecoveryRepository(sessions),
+        sessionExpired: Flow<Unit> = emptyFlow(),
     ) = AppRoot(
         settingsRepository = testSettingsRepository(),
         sessionRecoveryRepository = recovery,
@@ -278,6 +313,7 @@ class SharedCommonTest {
         },
         sessionRepository = sessions,
         dispatcher = Dispatchers.Unconfined,
+        sessionExpired = sessionExpired,
     )
 }
 
@@ -306,6 +342,9 @@ private class FakeSessionRepository(
     private val failRefresh: Boolean = false,
     private val refreshGate: CompletableDeferred<Unit>? = null,
 ) : SessionRepository {
+    var invalidations: Int = 0
+        private set
+
     override suspend fun login(email: String, password: String): SessionTokens =
         SessionTokens("access", "refresh", 900).also { tokens = it }
 
@@ -313,6 +352,11 @@ private class FakeSessionRepository(
         refreshGate?.await()
         check(!failRefresh)
         return tokens
+    }
+
+    override suspend fun invalidateSession() {
+        invalidations++
+        tokens = null
     }
 
     override suspend fun logout(): Boolean {

@@ -30,6 +30,7 @@
     <string name="auth_error_last_name_required">Введите фамилию</string>
     <string name="auth_error_invalid_email">Введите корректный email</string>
     <string name="auth_error_password_too_short">Пароль должен содержать минимум 8 символов</string>
+    <string name="auth_error_password_too_long">Пароль не должен превышать 256 символов</string>
     <string name="auth_error_invalid_registration">Проверьте введённые данные</string>
     <string name="auth_error_email_registered">Этот email уже зарегистрирован</string>
     <string name="auth_error_registration_session_not_saved">Аккаунт создан, но сессию сохранить не удалось. Войдите в аккаунт.</string>

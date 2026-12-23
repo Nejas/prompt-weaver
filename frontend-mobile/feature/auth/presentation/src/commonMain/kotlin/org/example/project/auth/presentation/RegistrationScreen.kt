@@ -82,7 +82,10 @@ fun RegistrationScreenContent(
                 label = stringResource(Res.string.auth_password),
                 singleLine = true,
                 enabled = !state.isSubmitting,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
                 visualTransformation = PasswordVisualTransformation(),
                 shape = RectangleShape,
             )

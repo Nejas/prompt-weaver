@@ -18,17 +18,33 @@ class HttpProfileRepository(
     private val client: HttpClient,
     private val ioDispatcher: CoroutineDispatcher,
     private val errors: NetworkErrorClassifier = NetworkErrorClassifier(),
+    private val refreshAccessToken: (suspend (failedToken: String) -> String?)? = null,
+    private val onSessionInvalidated: (suspend () -> Unit)? = null,
     private val accessToken: suspend () -> String?,
 ) : ProfileRepository {
     override suspend fun getProfile(): UserProfile = withContext(ioDispatcher) {
-        val token = accessToken()?.takeIf { it.isNotBlank() }
-                ?: throw ProfileException(ProfileException.Reason.UNAUTHORIZED)
+        val initialToken = accessToken()?.takeIf { it.isNotBlank() } ?: run {
+            onSessionInvalidated?.invoke()
+            throw ProfileException(ProfileException.Reason.UNAUTHORIZED)
+        }
         try {
-            val response = client.get("api/v1/me") { bearerAuth(token) }
+            var response = client.get("api/v1/me") { bearerAuth(initialToken) }
+            if (response.status.value == 401 && refreshAccessToken != null) {
+                val refreshedToken = refreshAccessToken.invoke(initialToken)?.takeIf { it.isNotBlank() } ?: run {
+                    onSessionInvalidated?.invoke()
+                    throw ProfileException(ProfileException.Reason.UNAUTHORIZED)
+                }
+                response = client.get("api/v1/me") { bearerAuth(refreshedToken) }
+            }
+            if (response.status.value == 401) {
+                onSessionInvalidated?.invoke()
+                throw ProfileException(ProfileException.Reason.UNAUTHORIZED)
+            }
             when (val result = errors.classifyStatus(response.status.value)) {
                 is HttpStatusResult.Success -> Unit
                 is HttpStatusResult.ClientError -> throw ProfileException(when (result.code) {
-                    401, 403 -> ProfileException.Reason.UNAUTHORIZED
+                    401 -> ProfileException.Reason.UNAUTHORIZED
+                    403 -> ProfileException.Reason.FORBIDDEN
                     else -> ProfileException.Reason.UNEXPECTED
                 })
                 is HttpStatusResult.ServerError -> throw ProfileException(ProfileException.Reason.UNAVAILABLE)

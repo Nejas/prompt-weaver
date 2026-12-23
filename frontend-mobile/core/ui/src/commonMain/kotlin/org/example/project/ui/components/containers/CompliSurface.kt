@@ -59,6 +59,8 @@ fun CompliClickableSurface(
     contentColor: Color = CompliTheme.colors.onSurface,
     border: BorderStroke? = null,
     shadowElevation: Dp = 0.dp,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable () -> Unit,
 ) {
     CompliSurface(
@@ -77,6 +79,8 @@ fun CompliClickableSurface(
                 enabled = enabled,
                 role = role,
                 onClickLabel = onClickLabel,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel,
                 onClick = onClick,
             ),
             propagateMinConstraints = true,

@@ -55,7 +55,7 @@ class HttpProfileRepositoryTest {
 
     @Test fun serverFailuresAreMappedWithoutLeakingTechnicalDetails() = runTest {
         for ((status, reason) in mapOf(401 to ProfileException.Reason.UNAUTHORIZED,
-            403 to ProfileException.Reason.UNAUTHORIZED, 503 to ProfileException.Reason.UNAVAILABLE,
+            403 to ProfileException.Reason.FORBIDDEN, 503 to ProfileException.Reason.UNAVAILABLE,
             400 to ProfileException.Reason.UNEXPECTED)) {
             val client = client { respond("private server details", HttpStatusCode.fromValue(status)) }
             try {
@@ -78,6 +78,51 @@ class HttpProfileRepositoryTest {
                     }.reason)
             } finally { client.close() }
         }
+    }
+
+    @Test fun retriesOnceAfter401WithRefreshedToken() = runTest {
+        val seenTokens = mutableListOf<String?>()
+        val refreshedFor = mutableListOf<String>()
+        val client = client { request ->
+            val auth = request.headers[HttpHeaders.Authorization]
+            seenTokens += auth
+            if (auth == "Bearer stale-token") {
+                respond("", HttpStatusCode.Unauthorized)
+            } else {
+                respond(valid, headers = headersOf(HttpHeaders.ContentType, "application/json; charset=utf-8"))
+            }
+        }
+        try {
+            val repository = HttpProfileRepository(
+                client = client,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                refreshAccessToken = { failed ->
+                    refreshedFor += failed
+                    "fresh-token"
+                },
+                accessToken = { "stale-token" },
+            )
+            assertEquals(UserProfile("user-id", "Алёна", "Соловьёва", "alena@example.com"), repository.getProfile())
+            assertEquals(listOf("stale-token"), refreshedFor)
+            assertEquals(listOf<String?>("Bearer stale-token", "Bearer fresh-token"), seenTokens)
+        } finally { client.close() }
+    }
+
+    @Test fun invalidatesSessionWhenRetriedRequestStillReturns401() = runTest {
+        var invalidated = 0
+        val client = client { respond("", HttpStatusCode.Unauthorized) }
+        try {
+            val repository = HttpProfileRepository(
+                client = client,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                refreshAccessToken = { "fresh-token" },
+                onSessionInvalidated = { invalidated++ },
+                accessToken = { "stale-token" },
+            )
+            val error = assertFailsWith<ProfileException> { repository.getProfile() }
+            assertEquals(ProfileException.Reason.UNAUTHORIZED, error.reason)
+            assertEquals(1, invalidated)
+        } finally { client.close() }
     }
 
     @Test fun usesInjectedDispatcherAndPropagatesCancellation(): Unit = runTest {

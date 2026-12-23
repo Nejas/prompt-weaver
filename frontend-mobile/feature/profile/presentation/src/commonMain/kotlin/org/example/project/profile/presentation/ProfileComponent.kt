@@ -48,6 +48,7 @@ class ProfileComponent(
             } catch (error: Exception) {
                 val message = when ((error as? ProfileException)?.reason) {
                     ProfileException.Reason.UNAUTHORIZED -> "Сессия истекла. Выйдите из аккаунта и войдите снова."
+                    ProfileException.Reason.FORBIDDEN -> "Доступ запрещён."
                     ProfileException.Reason.UNAVAILABLE -> "Ошибка сервера. Попробуйте позже."
                     ProfileException.Reason.OFFLINE -> "Нет подключения к интернету."
                     ProfileException.Reason.TIMEOUT -> "Сервер не отвечает. Попробуйте позже."
