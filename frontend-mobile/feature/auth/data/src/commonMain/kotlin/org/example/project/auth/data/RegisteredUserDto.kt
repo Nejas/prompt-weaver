@@ -16,9 +16,14 @@ internal class RegisteredUserDto(
     @SerialName("token_type") val tokenType: String,
 ) {
     fun toDomain() = RegisteredUser(id, firstName, lastName, email)
-    fun tokens(): org.example.project.auth.domain.SessionTokens {
+    fun tokens(nowEpochMillis: Long): org.example.project.auth.domain.SessionTokens {
         require(tokenType.equals("bearer", ignoreCase = true)) { "Unsupported token type" }
-        require(accessToken.isNotBlank() && refreshToken.isNotBlank() && expiresIn >= 0) { "Invalid token pair" }
-        return org.example.project.auth.domain.SessionTokens(accessToken, refreshToken, expiresIn)
+        require(
+            accessToken.isNotBlank() &&
+                refreshToken.isNotBlank() &&
+                expiresIn in 1..org.example.project.auth.domain.SessionTokens.MAX_EXPIRES_IN_SECONDS,
+        ) { "Invalid token pair" }
+        val expiresAt = nowEpochMillis + expiresIn.toLong() * 1_000L
+        return org.example.project.auth.domain.SessionTokens(accessToken, refreshToken, expiresIn, expiresAt)
     }
 }

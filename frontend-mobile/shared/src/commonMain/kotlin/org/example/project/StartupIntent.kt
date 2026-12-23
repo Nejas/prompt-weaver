@@ -1,3 +1,3 @@
 package org.example.project
 
-enum class StartupIntent { Retry }
+enum class StartupIntent { Retry, ResetSession }

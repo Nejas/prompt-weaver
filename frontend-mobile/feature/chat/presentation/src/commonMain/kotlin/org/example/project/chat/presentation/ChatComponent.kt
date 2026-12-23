@@ -188,11 +188,13 @@ class ChatComponent(
             } catch (error: Exception) {
                 val message = when ((error as? GenerationException)?.reason) {
                     GenerationException.Reason.UNAUTHORIZED -> "Сессия истекла. Войдите в аккаунт заново."
+                    GenerationException.Reason.FORBIDDEN -> "Доступ запрещён."
                     GenerationException.Reason.INVALID_INPUT -> "Проверьте сообщение и параметры шаблона."
                     GenerationException.Reason.TEMPLATE_NOT_FOUND -> "Шаблон больше недоступен. Выберите другой."
                     GenerationException.Reason.RATE_LIMITED -> "Слишком много запросов. Повторите немного позже."
                     GenerationException.Reason.OFFLINE -> "Нет подключения к интернету."
-                    GenerationException.Reason.TIMEOUT -> "Сервер не отвечает. Попробуйте позже."
+                    GenerationException.Reason.TIMEOUT -> "Модель не успела ответить. Повторите попытку позже."
+                    GenerationException.Reason.MODEL_BUSY -> "Сервис модели временно недоступен или перегружен. Повторите попытку позже."
                     GenerationException.Reason.CONNECTION -> "Не удалось установить соединение. Повторите попытку."
                     GenerationException.Reason.UNAVAILABLE -> "Ошибка сервера. Попробуйте позже."
                     else -> "Не удалось получить ответ. Повторите попытку."

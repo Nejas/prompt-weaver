@@ -1,6 +1,7 @@
 TEAM_ID=
 SLASH=/
 GATEWAY_BASE_URL=http:${SLASH}${SLASH}localhost:8000/
+GATEWAY_RELEASE_BASE_URL=https:${SLASH}${SLASH}api.promptweaver.example/
 
 PRODUCT_NAME=KotlinProject
 PRODUCT_BUNDLE_IDENTIFIER=org.example.project.KotlinProject$(TEAM_ID)

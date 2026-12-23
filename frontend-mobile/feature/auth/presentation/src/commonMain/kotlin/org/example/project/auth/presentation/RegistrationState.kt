@@ -7,4 +7,7 @@ data class RegistrationState(
     val password: String = "",
     val isSubmitting: Boolean = false,
     val error: AuthUiMessage? = null,
-)
+) {
+    override fun toString(): String =
+        "RegistrationState(firstName=$firstName, lastName=$lastName, email=$email, password=***, isSubmitting=$isSubmitting, error=$error)"
+}

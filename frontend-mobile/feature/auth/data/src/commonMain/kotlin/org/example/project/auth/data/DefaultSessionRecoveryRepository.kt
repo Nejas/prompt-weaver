@@ -9,7 +9,7 @@ import org.example.project.auth.domain.SessionRecoveryResult
 
 class DefaultSessionRecoveryRepository(private val sessions: SessionRepository) : SessionRecoveryRepository {
     override suspend fun restore(): SessionRecoveryResult = try {
-        if (sessions.refresh() == null) SessionRecoveryResult.SignInRequired else SessionRecoveryResult.Ready
+        if (sessions.accessToken() == null) SessionRecoveryResult.SignInRequired else SessionRecoveryResult.Ready
     } catch (error: CancellationException) {
         throw error
     } catch (_: AuthException.Unauthorized) {

@@ -33,11 +33,20 @@ import org.koin.core.context.startKoin
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
-fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore, settingsStore: SettingsStore, historyStore: ChatHistoryStore, isOffline: () -> Boolean = { false }) = module {
+fun appModule(
+    gatewayBaseUrl: String,
+    tokenStore: TokenStore,
+    localTemplates: LocalChatTemplateStore,
+    settingsStore: SettingsStore,
+    historyStore: ChatHistoryStore,
+    isOffline: () -> Boolean = { false },
+    allowCleartext: Boolean = false,
+    enableDebugLogging: Boolean = false,
+) = module {
     single<SettingsRepository> { PersistentSettingsRepository(settingsStore) }
     single<DispatcherProvider> { DefaultDispatcherProvider() }
     single { NetworkErrorClassifier(isOffline) }
-    single { GatewayConfig(gatewayBaseUrl) }
+    single { GatewayConfig(gatewayBaseUrl, allowCleartext = allowCleartext, enableDebugLogging = enableDebugLogging) }
     single { createHttpClient(get()) }
     single<CatalogRepository> { HttpCatalogRepository(get(), get<DispatcherProvider>().io, get()) }
     single<ChatTemplateRepository> { MergedChatTemplateRepository(get(), localTemplates, get<DispatcherProvider>().default) }
@@ -47,29 +56,53 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
     single<SessionRecoveryRepository> { DefaultSessionRecoveryRepository(get()) }
     single<GenerationRepository> {
         val sessions = get<SessionRepository>()
-        HttpGenerationRepository(get(), get<DispatcherProvider>().io, errors = get()) {
-            try { sessions.refresh()?.accessToken }
-            catch (_: AuthException.Unauthorized) { throw GenerationException(GenerationException.Reason.UNAUTHORIZED) }
-            catch (error: AuthException.Unavailable) { throw GenerationException(when (error.reason) {
-                org.example.project.auth.domain.AuthUnavailableReason.OFFLINE -> GenerationException.Reason.OFFLINE
-                org.example.project.auth.domain.AuthUnavailableReason.TIMEOUT -> GenerationException.Reason.TIMEOUT
-                org.example.project.auth.domain.AuthUnavailableReason.CONNECTION -> GenerationException.Reason.CONNECTION
-                org.example.project.auth.domain.AuthUnavailableReason.SERVER -> GenerationException.Reason.UNAVAILABLE
-            }) }
+        suspend fun resolveToken(block: suspend () -> String?): String? = try {
+            block()
+        } catch (error: AuthException) {
+            throw GenerationException(when (error) {
+                is AuthException.Unauthorized -> GenerationException.Reason.UNAUTHORIZED
+                is AuthException.Unavailable -> when (error.reason) {
+                    org.example.project.auth.domain.AuthUnavailableReason.OFFLINE -> GenerationException.Reason.OFFLINE
+                    org.example.project.auth.domain.AuthUnavailableReason.TIMEOUT -> GenerationException.Reason.TIMEOUT
+                    org.example.project.auth.domain.AuthUnavailableReason.CONNECTION -> GenerationException.Reason.CONNECTION
+                    org.example.project.auth.domain.AuthUnavailableReason.SERVER -> GenerationException.Reason.UNAVAILABLE
+                }
+                else -> GenerationException.Reason.UNEXPECTED
+            })
         }
+        HttpGenerationRepository(
+            client = get(),
+            ioDispatcher = get<DispatcherProvider>().io,
+            errors = get(),
+            refreshAccessToken = { failedToken -> resolveToken { sessions.refreshAfterUnauthorized(failedToken) } },
+            onSessionInvalidated = { sessions.invalidateSession() },
+            accessToken = { resolveToken { sessions.accessToken() } },
+        )
     }
     single<ProfileRepository> {
         val sessions = get<SessionRepository>()
-        HttpProfileRepository(get(), get<DispatcherProvider>().io, errors = get()) {
-            try { sessions.refresh()?.accessToken }
-            catch (_: AuthException.Unauthorized) { throw ProfileException(ProfileException.Reason.UNAUTHORIZED) }
-            catch (error: AuthException.Unavailable) { throw ProfileException(when (error.reason) {
-                org.example.project.auth.domain.AuthUnavailableReason.OFFLINE -> ProfileException.Reason.OFFLINE
-                org.example.project.auth.domain.AuthUnavailableReason.TIMEOUT -> ProfileException.Reason.TIMEOUT
-                org.example.project.auth.domain.AuthUnavailableReason.CONNECTION -> ProfileException.Reason.CONNECTION
-                org.example.project.auth.domain.AuthUnavailableReason.SERVER -> ProfileException.Reason.UNAVAILABLE
-            }) }
+        suspend fun resolveToken(block: suspend () -> String?): String? = try {
+            block()
+        } catch (error: AuthException) {
+            throw ProfileException(when (error) {
+                is AuthException.Unauthorized -> ProfileException.Reason.UNAUTHORIZED
+                is AuthException.Unavailable -> when (error.reason) {
+                    org.example.project.auth.domain.AuthUnavailableReason.OFFLINE -> ProfileException.Reason.OFFLINE
+                    org.example.project.auth.domain.AuthUnavailableReason.TIMEOUT -> ProfileException.Reason.TIMEOUT
+                    org.example.project.auth.domain.AuthUnavailableReason.CONNECTION -> ProfileException.Reason.CONNECTION
+                    org.example.project.auth.domain.AuthUnavailableReason.SERVER -> ProfileException.Reason.UNAVAILABLE
+                }
+                else -> ProfileException.Reason.UNEXPECTED
+            })
         }
+        HttpProfileRepository(
+            client = get(),
+            ioDispatcher = get<DispatcherProvider>().io,
+            errors = get(),
+            refreshAccessToken = { failedToken -> resolveToken { sessions.refreshAfterUnauthorized(failedToken) } },
+            onSessionInvalidated = { sessions.invalidateSession() },
+            accessToken = { resolveToken { sessions.accessToken() } },
+        )
     }
     factory { (context: ComponentContext) ->
         val profiles = get<ProfileRepository>()
@@ -78,12 +111,35 @@ fun appModule(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: Lo
             sessionRepository = get(), dispatcher = get<DispatcherProvider>().main,
             profileRepository = profiles, sessionRecoveryRepository = get(), chatTemplates = get(), generation = get(),
             settingsRepository = get(), historyFactory = { AccountChatHistoryRepository(historyStore) { profiles.getProfile().id } },
+            sessionExpired = get<SessionClient>().sessionExpired,
         )
     }
 }
 
-fun initializeDependencies(gatewayBaseUrl: String, tokenStore: TokenStore, localTemplates: LocalChatTemplateStore, settingsStore: SettingsStore, historyStore: ChatHistoryStore, isOffline: () -> Boolean = { false }): Koin =
-    startKoin { modules(appModule(gatewayBaseUrl, tokenStore, localTemplates, settingsStore, historyStore, isOffline)) }.koin
+fun initializeDependencies(
+    gatewayBaseUrl: String,
+    tokenStore: TokenStore,
+    localTemplates: LocalChatTemplateStore,
+    settingsStore: SettingsStore,
+    historyStore: ChatHistoryStore,
+    isOffline: () -> Boolean = { false },
+    allowCleartext: Boolean = false,
+    enableDebugLogging: Boolean = false,
+): Koin =
+    startKoin {
+        modules(
+            appModule(
+                gatewayBaseUrl = gatewayBaseUrl,
+                tokenStore = tokenStore,
+                localTemplates = localTemplates,
+                settingsStore = settingsStore,
+                historyStore = historyStore,
+                isOffline = isOffline,
+                allowCleartext = allowCleartext,
+                enableDebugLogging = enableDebugLogging,
+            ),
+        )
+    }.koin
 
 fun createAppComponent(koin: Koin, context: ComponentContext): AppRoot =
     koin.get { parametersOf(context) }

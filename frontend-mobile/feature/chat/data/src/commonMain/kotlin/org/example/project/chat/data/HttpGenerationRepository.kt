@@ -19,32 +19,55 @@ class HttpGenerationRepository(
     private val client: HttpClient,
     private val ioDispatcher: CoroutineDispatcher,
     private val errors: NetworkErrorClassifier = NetworkErrorClassifier(),
+    private val refreshAccessToken: (suspend (failedToken: String) -> String?)? = null,
+    private val onSessionInvalidated: (suspend () -> Unit)? = null,
     private val accessToken: suspend () -> String?,
 ) : GenerationRepository {
     override suspend fun generate(request: GenerationRequest): GenerationResult = withContext(ioDispatcher) {
-        val token = accessToken() ?: throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
+        val initialToken = accessToken()?.takeIf { it.isNotBlank() } ?: run {
+            onSessionInvalidated?.invoke()
+            throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
+        }
+        val body = GenerateRequestDto(
+            templateVersionId = request.context?.templateVersionId,
+            parameters = request.context?.parameters.orEmpty(),
+            message = request.message,
+            localPrompt = request.context?.localPrompt,
+        )
+        suspend fun send(token: String) = client.post("api/v1/prompts/generate") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            timeout { requestTimeoutMillis = 150_000; socketTimeoutMillis = 150_000 }
+            setBody(body)
+        }
         try {
-            val response = client.post("api/v1/prompts/generate") {
-                bearerAuth(token)
-                contentType(ContentType.Application.Json)
-                timeout { requestTimeoutMillis = 120_000; socketTimeoutMillis = 120_000 }
-                setBody(GenerateRequestDto(
-                    templateVersionId = request.context?.templateVersionId,
-                    parameters = request.context?.parameters.orEmpty(),
-                    message = request.message,
-                    localPrompt = request.context?.localPrompt,
-                ))
+            var response = send(initialToken)
+            if (response.status.value == 401 && refreshAccessToken != null) {
+                val refreshedToken = refreshAccessToken.invoke(initialToken)?.takeIf { it.isNotBlank() } ?: run {
+                    onSessionInvalidated?.invoke()
+                    throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
+                }
+                response = send(refreshedToken)
+            }
+            if (response.status.value == 401) {
+                onSessionInvalidated?.invoke()
+                throw GenerationException(GenerationException.Reason.UNAUTHORIZED)
             }
             when (val result = errors.classifyStatus(response.status.value)) {
                 is HttpStatusResult.Success -> Unit
                 is HttpStatusResult.ClientError -> throw GenerationException(when (result.code) {
-                    401, 403 -> GenerationException.Reason.UNAUTHORIZED
+                    401 -> GenerationException.Reason.UNAUTHORIZED
+                    403 -> GenerationException.Reason.FORBIDDEN
                     400, 422 -> GenerationException.Reason.INVALID_INPUT
                     404 -> GenerationException.Reason.TEMPLATE_NOT_FOUND
                     429 -> GenerationException.Reason.RATE_LIMITED
                     else -> GenerationException.Reason.UNEXPECTED
                 })
-                is HttpStatusResult.ServerError -> throw GenerationException(GenerationException.Reason.UNAVAILABLE)
+                is HttpStatusResult.ServerError -> throw GenerationException(when (result.code) {
+                    503 -> GenerationException.Reason.MODEL_BUSY
+                    504 -> GenerationException.Reason.TIMEOUT
+                    else -> GenerationException.Reason.UNAVAILABLE
+                })
                 is HttpStatusResult.UnexpectedStatus -> throw GenerationException(GenerationException.Reason.UNEXPECTED)
             }
             val result = response.body<GenerateResponseDto>()

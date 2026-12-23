@@ -65,7 +65,10 @@ fun LoginScreenContent(
                 label = stringResource(Res.string.auth_password),
                 singleLine = true,
                 enabled = !state.submitting,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
                 visualTransformation = PasswordVisualTransformation(),
                 shape = RectangleShape,
             )
@@ -78,6 +81,10 @@ fun LoginScreenContent(
             color = CompliTheme.colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(18.dp))
+        state.notice?.let {
+            Text(it.asText(), color = CompliTheme.colors.onSurfaceVariant, style = CompliTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+        }
         state.error?.let {
             Text(it.asText(), color = CompliTheme.colors.rejected, style = CompliTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))

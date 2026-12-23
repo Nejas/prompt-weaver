@@ -14,6 +14,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import org.example.project.chat.domain.ChatTemplate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
@@ -30,6 +35,10 @@ import org.example.project.ui.components.icons.CompliIconType
 
 @Composable
 internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier: Modifier = Modifier) {
+    var inspectedTemplate by remember { mutableStateOf<ChatTemplate?>(null) }
+    inspectedTemplate?.let { template ->
+        ChatTemplateInfoSheet(template, onDismiss = { inspectedTemplate = null })
+    }
     Column(modifier.fillMaxWidth()) {
         state.historyError?.let {
             Text(it, Modifier.padding(horizontal = CompliTheme.spacing.large), style = CompliTheme.typography.bodySmall)
@@ -119,6 +128,7 @@ internal fun ChatTemplatesMenu(state: ChatState, onIntent: (ChatIntent) -> Unit,
                                 label = template.title,
                                 selected = state.selectedTemplate?.id == template.id,
                                 onClick = { onIntent(ChatIntent.SelectTemplate(template.id)) },
+                                onLongClick = { inspectedTemplate = template },
                             )
                         }
                     }
@@ -142,6 +152,7 @@ internal fun TemplateChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     // Leave room for the expanded touch target while keeping the visible chip small.
     Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -149,6 +160,8 @@ internal fun TemplateChoiceChip(
             onClick = onClick,
             modifier = Modifier.widthIn(max = 180.dp).semantics { this.selected = selected },
             enabled = enabled,
+            onLongClick = onLongClick,
+            onLongClickLabel = if (onLongClick != null) "Информация о шаблоне" else null,
             colors = if (selected) CompliButtonDefaults.primaryColors() else CompliButtonDefaults.tonalColors(),
             minHeight = 32.dp,
             contentPadding = PaddingValues(horizontal = CompliTheme.spacing.medium, vertical = CompliTheme.spacing.extraSmall),

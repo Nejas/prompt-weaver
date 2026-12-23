@@ -18,7 +18,11 @@ data class LoginState(
     val password: String = "",
     val submitting: Boolean = false,
     val error: AuthUiMessage? = null,
-)
+    val notice: AuthUiMessage? = null,
+) {
+    override fun toString(): String =
+        "LoginState(email=$email, password=***, submitting=$submitting, error=$error, notice=$notice)"
+}
 
 class LoginComponent(
     context: ComponentContext,
@@ -27,9 +31,10 @@ class LoginComponent(
     private val onLoggedIn: () -> Unit,
     val back: () -> Unit,
     private val onRegister: () -> Unit = {},
+    initialNotice: AuthUiMessage? = null,
 ) : ComponentContext by context {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val mutableState = MutableStateFlow(LoginState())
+    private val mutableState = MutableStateFlow(LoginState(notice = initialNotice))
     val state = mutableState.asStateFlow()
 
     init { lifecycle.doOnDestroy { scope.cancel() } }
@@ -55,7 +60,7 @@ class LoginComponent(
             mutableState.value = current.copy(error = AuthUiMessage.EmptyCredentials)
             return
         }
-        mutableState.value = current.copy(submitting = true, error = null)
+        mutableState.value = current.copy(submitting = true, error = null, notice = null)
         scope.launch {
             try {
                 sessions.login(current.email, current.password)

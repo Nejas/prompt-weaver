@@ -3,7 +3,7 @@
 ## Google Material Symbols
 
 The action icons (`ic_add`, `ic_arrow_forward`, `ic_arrow_left`,
-`ic_arrow_upward`, `ic_check`, `ic_close`, `ic_person`, `ic_refresh`,
+`ic_arrow_upward`, `ic_check`, `ic_close`, `ic_content_copy`, `ic_person`, `ic_refresh`,
 and `ic_settings`) are Material Symbols Outlined from Google's
 [Material Design Icons repository](https://github.com/google/material-design-icons/tree/master/symbols/android).
 Source files: `<symbol>/materialsymbolsoutlined/<symbol>_24px.xml`;

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.SessionRepository
+import org.example.project.auth.presentation.AuthUiMessage
 import org.example.project.auth.presentation.LoginComponent
 import org.example.project.auth.presentation.RegistrationComponent
 
@@ -31,9 +32,11 @@ class AuthFlowComponent(
     private val sessionRepository: SessionRepository,
     private val dispatcher: CoroutineDispatcher,
     private val onAuthenticated: () -> Unit,
+    initialNotice: AuthUiMessage? = null,
 ) : ComponentContext by context {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var registrationCheck: Job? = null
+    private var pendingLoginNotice: AuthUiMessage? = initialNotice
     private enum class Screen { Login, Registration }
     private val navigation = StackNavigation<Screen>()
     private val children = childStack(
@@ -55,9 +58,9 @@ class AuthFlowComponent(
     private fun finishRegistration() {
         registrationCheck = scope.launch {
             try {
-                val tokens = sessionRepository.refresh()
+                val active = sessionRepository.hasActiveSession()
                 ensureActive()
-                if (tokens != null) onAuthenticated()
+                if (active) onAuthenticated()
                 else showLogin()
             } catch (error: CancellationException) {
                 throw error
@@ -81,16 +84,20 @@ class AuthFlowComponent(
         registrationCheck?.cancel()
     }
 
-    private fun createLogin(child: ComponentContext): AuthFlowState.Login = AuthFlowState.Login(
-        LoginComponent(
-            context = child,
-            sessions = sessionRepository,
-            dispatcher = dispatcher,
-            onLoggedIn = onAuthenticated,
-            back = {},
-            onRegister = ::showRegistration,
-        ),
-    )
+    private fun createLogin(child: ComponentContext): AuthFlowState.Login {
+        val notice = pendingLoginNotice.also { pendingLoginNotice = null }
+        return AuthFlowState.Login(
+            LoginComponent(
+                context = child,
+                sessions = sessionRepository,
+                dispatcher = dispatcher,
+                onLoggedIn = onAuthenticated,
+                back = {},
+                onRegister = ::showRegistration,
+                initialNotice = notice,
+            ),
+        )
+    }
 
     private fun createRegistration(child: ComponentContext): AuthFlowState.Registration = AuthFlowState.Registration(
         RegistrationComponent(

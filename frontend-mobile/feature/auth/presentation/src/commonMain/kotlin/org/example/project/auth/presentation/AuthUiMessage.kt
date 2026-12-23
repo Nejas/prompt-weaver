@@ -15,6 +15,7 @@ sealed interface AuthUiMessage {
     data object LastNameRequired : AuthUiMessage
     data object InvalidEmail : AuthUiMessage
     data object PasswordTooShort : AuthUiMessage
+    data object PasswordTooLong : AuthUiMessage
     data object InvalidRegistration : AuthUiMessage
     data object EmailAlreadyRegistered : AuthUiMessage
     data object RegistrationSessionNotSaved : AuthUiMessage

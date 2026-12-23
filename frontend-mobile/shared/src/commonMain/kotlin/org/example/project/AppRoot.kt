@@ -15,13 +15,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 import org.example.project.auth.domain.AuthRepository
 import org.example.project.auth.domain.SessionRepository
 import org.example.project.auth.domain.SessionRecoveryRepository
 import org.example.project.auth.domain.SessionRecoveryResult
 import org.example.project.auth.domain.SessionRecoveryError
+import org.example.project.auth.presentation.AuthUiMessage
 import org.example.project.auth.presentation.SessionComponent
 import org.example.project.catalog.domain.CatalogRepository
 import org.example.project.catalog.presentation.DetailsComponent
@@ -41,7 +44,7 @@ class AppRoot(
     context: ComponentContext,
     catalogRepository: CatalogRepository,
     authRepository: AuthRepository,
-    sessionRepository: SessionRepository,
+    private val sessionRepository: SessionRepository,
     dispatcher: CoroutineDispatcher,
     private val profileRepository: ProfileRepository,
     private val sessionRecoveryRepository: SessionRecoveryRepository,
@@ -49,10 +52,12 @@ class AppRoot(
     private val generation: GenerationRepository? = null,
     private val settingsRepository: SettingsRepository,
     private val historyFactory: () -> ChatHistoryRepository? = { null },
+    private val sessionExpired: Flow<Unit> = emptyFlow(),
 ) : ComponentContext by context {
     private val navigation = StackNavigation<Config>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var recoveryJob: Job? = null
+    private var pendingAuthNotice: AuthUiMessage? = null
     private val mutableStartupState = kotlinx.coroutines.flow.MutableStateFlow(StartupState())
     val startupState = mutableStartupState.asStateFlow()
     val settings = settingsRepository.state
@@ -73,6 +78,7 @@ class AppRoot(
                     sessionRepository = sessionRepository,
                     dispatcher = dispatcher,
                     onAuthenticated = { navigation.replaceAll(Config.Chat) },
+                    initialNotice = pendingAuthNotice.also { pendingAuthNotice = null },
                 ),
             )
             Config.Chat -> Child.Chat(
@@ -108,7 +114,7 @@ class AppRoot(
                     onChat = { navigation.pop() },
                     onLogout = {
                         scope.launch {
-                            try {
+                            val revoked = try {
                                 sessionRepository.logout()
                             } catch (error: CancellationException) {
                                 throw error
@@ -116,6 +122,7 @@ class AppRoot(
                                 reportLogoutFailure()
                                 return@launch
                             }
+                            pendingAuthNotice = if (revoked) null else AuthUiMessage.LogoutNotConfirmed
                             navigation.replaceAll(Config.Auth)
                         }
                     },
@@ -156,6 +163,14 @@ class AppRoot(
     init {
         lifecycle.doOnDestroy { scope.cancel() }
         navigation.replaceAll(Config.Loading)
+        scope.launch {
+            sessionExpired.collect {
+                val active = stack.value.active.instance
+                if (active !is Child.Loading && active !is Child.Auth) {
+                    navigation.replaceAll(Config.Auth)
+                }
+            }
+        }
         restoreSession()
     }
 
@@ -167,6 +182,24 @@ class AppRoot(
     fun onStartupIntent(intent: StartupIntent) {
         when (intent) {
             StartupIntent.Retry -> if (stack.value.active.instance == Child.Loading) restoreSession()
+            StartupIntent.ResetSession -> if (stack.value.active.instance == Child.Loading) resetSessionAndSignIn()
+        }
+    }
+
+    private fun resetSessionAndSignIn() {
+        recoveryJob?.cancel()
+        recoveryJob = scope.launch {
+            mutableStartupState.value = StartupState(isLoading = true)
+            try {
+                sessionRepository.invalidateSession()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Proceed to sign-in even if local cleanup reported an error.
+            }
+            ensureActive()
+            mutableStartupState.value = StartupState()
+            navigation.replaceAll(Config.Auth)
         }
     }
 

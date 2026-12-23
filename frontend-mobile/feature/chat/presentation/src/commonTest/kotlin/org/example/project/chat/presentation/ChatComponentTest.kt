@@ -24,6 +24,25 @@ import kotlin.test.assertTrue
 
 class ChatComponentTest {
     @Test
+    fun modelBusyShowsSafeMessageAndKeepsRequestForManualRetry() {
+        val requests = mutableListOf<GenerationRequest>()
+        val component = ChatComponent(DefaultComponentContext(LifecycleRegistry()), dispatcher = Dispatchers.Unconfined,
+            generation = GenerationRepository {
+                requests += it
+                throw org.example.project.chat.domain.GenerationException(org.example.project.chat.domain.GenerationException.Reason.MODEL_BUSY)
+            })
+        component.onIntent(ChatIntent.ChangeDraft("Question"))
+        component.onIntent(ChatIntent.Send)
+        assertEquals(1, requests.size)
+        assertEquals(requests.single(), component.state.value.failedGeneration)
+        assertTrue(component.state.value.generationError.orEmpty().contains("перегружен"))
+        assertEquals(false, component.state.value.generating)
+        component.onIntent(ChatIntent.RetryGeneration)
+        assertEquals(2, requests.size)
+        assertEquals(1, component.state.value.messages.size)
+    }
+
+    @Test
     fun localSnapshotIsUsableDuringLoadingAndPartialWarningCanBeRetried() {
         val gate = CompletableDeferred<Unit>()
         val local = ChatTemplateCategory("Local", listOf(ChatTemplate("local", "Tutor", "Instruction", "Local", true)), true)

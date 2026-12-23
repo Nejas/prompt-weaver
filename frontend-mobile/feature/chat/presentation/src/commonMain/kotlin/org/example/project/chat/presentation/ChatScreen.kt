@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,7 +151,10 @@ private fun ChatFeed(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier:
                 is ChatMessage.User -> UserBubble(message.text)
                 is ChatMessage.Assistant -> Column {
                     Text(message.model, style = CompliTheme.typography.labelMedium, color = CompliTheme.colors.onSurfaceVariant)
-                    Text(message.text, style = CompliTheme.typography.bodyMedium)
+                    SelectionContainer {
+                        Text(message.text, style = CompliTheme.typography.bodyMedium)
+                    }
+                    ChatMessageCopyButton(message.text)
                 }
             }
         }
@@ -169,10 +173,13 @@ private fun ChatFeed(state: ChatState, onIntent: (ChatIntent) -> Unit, modifier:
 
 @Composable
 private fun UserBubble(text: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         CompliSurface(shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), color = CompliTheme.colors.primaryContainer) {
-            Text(text, Modifier.padding(14.dp), style = CompliTheme.typography.bodyMedium, color = CompliTheme.colors.onPrimaryContainer)
+            SelectionContainer {
+                Text(text, Modifier.padding(14.dp), style = CompliTheme.typography.bodyMedium, color = CompliTheme.colors.onPrimaryContainer)
+            }
         }
+        ChatMessageCopyButton(text)
     }
 }
 
